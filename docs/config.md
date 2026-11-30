@@ -30,7 +30,15 @@ Set the port which IRIS is served on. Defaults to 5000.
 Set the host IP address for IRIS. The default value 127.0.0.1 means IRIS will only be visible on the local machine. If you want to expose IRIS publicly as a web application, we recommend setting the host to 0.0.0.0 and adjusting your router / consulting with your network administrators accordingly.
 <i>Example:</i>
 ```
-"host": 0.0.0.0
+"host": "0.0.0.0"
+```
+
+## guests
+Optional, `false` by default. When `true`, the login form offers "Continue without an account", which creates a `guest-…` user that can annotate but is never an admin.
+
+<i>Example:</i>
+```
+"guests": true
 ```
 
 ## images
@@ -47,7 +55,7 @@ A dictionary which defines the inputs.
 ```
 
 ### images : path
-This hold the input path to the images. Can be either a string containing an existing path with the placeholder `{id}` or a dictionary of paths with the placeholder `{id}` (see examples below). The placeholder will be replaced by the unique id of the current image. IRIS can load standard image formats (like *png* or *tif*),  theoretically all kind of files that can be opened by GDAL/rasterio (such as *geotiff* or *vrt*) and numpy files (*npy*). The arrays inside the numpy files should have the shape HxWxC.
+This hold the input path to the images. Can be either a string containing an existing path with the placeholder `{id}` or a dictionary of paths with the placeholder `{id}` (see examples below). The placeholder will be replaced by the unique id of the current image. IRIS can load standard image formats (like *png* or *tif*),  theoretically all kind of files that can be opened by GDAL/rasterio (such as *geotiff* or *vrt*) and numpy files (*npy*). The arrays inside the numpy files should have the shape HxWxC. The viewer places each image on a map, so it only shows georeferenced images (a GeoTIFF or VRT with a CRS); png and npy files can be used for the AI but are not displayed. For images with many bands, see the note on tiled, band interleaved GeoTIFFs below.
 
 <i>Example:</i>
 When you have one folder `images` containing your images in *tif* format:
@@ -104,7 +112,7 @@ Optional thumbnail files for the images. Path must contain a placeholder `{id}`.
 ```
 
 ### images : metadata
-Optional metadata for the images. Path must contain a placeholder `{id}`. Metadata files can be in json, yaml or another text file format. json and yaml files will be parsed and made accessible via the GUI. If the metadata contains the key `location` with a list of two floats (longitude and latitude), it can be used for a bingmap view. If you cannot provide any metadata, just leave it out or set it to `false`.
+Optional metadata for the images. Path must contain a placeholder `{id}`. Metadata files can be in json, yaml or another text file format. json and yaml files will be parsed and made accessible via the GUI. If you cannot provide any metadata, just leave it out or set it to `false`.
 
 <i>Example:</i>
 ```
@@ -212,7 +220,7 @@ Since this app was developed for multi-spectral satellite data (i.e. images with
 
 ## view_groups
 Views are displayed in groups. In the GUI of IRIS, you will be able to switch between different groups quickly.
-The group `default` must always be set, further groups are optional.
+Optional: without `view_groups`, the first three views form the `default` group.
 
 ```
 "view_groups": {
@@ -261,7 +269,7 @@ Defines how to measure the score achieved by the user for each mask. Can be
 ```
 
 ### segmentation : ai_model
-Settings for the per-image gradient boosting model behind the AI button,
+Settings for the per-image model behind the AI button (LightGBM or linear, see `type`),
 or `false` to turn the AI off. Each user can override these in their
 preferences; the project file sets the defaults. All keys are optional and
 take the values in the [default configuration file](../iris/default_config.json).

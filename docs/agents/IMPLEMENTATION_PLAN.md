@@ -11,8 +11,27 @@ reading the code, or where a design decision is still open. File references
 are to the current tree.
 
 Progress is recorded at the end of each task as a "Done" or "Status" line,
-with the PR that landed it. As of 2026-11-24, 0.2.A, 0.2.B and T0.1 to T0.8
-are merged, and 0.2.C to 0.2.G are on `part0-remaining`; T0.9 is next.
+with the PR that landed it. As of 2026-11-30:
+
+- Merged into `overhaul`: Part 0 in full (0.2.A to G, PRs #1 and #19), T0.1
+  to T0.8 (#13 to #17), speed-ups for embedding cubes (#30), and Cesar's
+  #20 to #29 (band layout warnings, georeferenced exports, guests, Hub
+  projects, unlabelled pixels, the MapLibre viewer).
+- Open: #31 (T1.1.1, T1.1.2 and the PCA part of T1.1.3), #22 (security
+  fixes), branch `brightness-rerender` (no PR).
+- Deferred by Ali: T0.9 (issue triage).
+- Next: T1.2.3, the time-series viewer; the brief is
+  `docs/agents/TIMESERIES.md`.
+
+Decisions taken during Part 0 that are not obvious from the code:
+
+- Expressions and config settings may break between versions; old projects
+  are not kept working at any cost.
+- Bing views are removed and stay off. ESA issues #47 and #59 can be closed.
+- The database columns `user.tested` and `action.type` stay unused until
+  there is a migration mechanism.
+- gt-sse-center PR #19 (an rjsf config form) was not taken; the schema is
+  `iris/schema.py`.
 
 ---
 
@@ -687,6 +706,10 @@ a source and use them for the model and for views without RAM blowups.
   whose band names are not `B<n>` (some embedding exports name channels)
   will break. Keep `B<n>` as the only supported form and say so.
 
+- Partly done (#31): `pca(...)` and band ranges such as `$AE.B1:B64` in view
+  expressions, fitted per image. Not done: `norm()`, band groups in the band
+  picker, the synthetic demo embedding and the fetch script.
+
 ### T1.1.4 Dataset creation workflow (`iris init`)
 
 **Goal.** From an area, a date range and a list of sources, produce a
@@ -843,6 +866,12 @@ propose a mask for a fresh image and warm-start the per-image model.
   weight samples later. Not in the first version.
 
 ### T1.2.3 Time-series viewer and temporal mode
+
+**Status (2026-11-30).** Next, as a prototyping run with Ali. The brief,
+with the open questions (especially dense masks per date against a sparse
+log of changes), the current architecture and the data on cirrus, is
+`docs/agents/TIMESERIES.md`. The design below is the earlier sketch of the
+dense option and predates the MapLibre viewer.
 
 **Goal.** Step through dates of the same location, and optionally label
 per date.
