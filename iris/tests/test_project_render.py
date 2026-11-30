@@ -83,3 +83,28 @@ def test_view_route_takes_gamma(client, logged_in_user, project):
     assert client.get(f"/api/v1/images/{image_id}/views/RGB?gamma=2&brightness=1.5").status_code == 200
     assert client.get(f"/api/v1/images/{image_id}/views/RGB?gamma=0").status_code == 400
     assert client.get(f"/api/v1/images/{image_id}/views/RGB?gamma=nan").status_code == 400
+
+
+def test_auto_stretch_clips_one_percent_and_centres_the_median(tmp_path):
+    p = _ramp_project(tmp_path)
+    view = {"name": "g", "data": ["$B1"], "cmap": "gray", "vmin": 0, "vmax": 199}
+    brightness, gamma = p.auto_stretch("1", view)
+    assert 1.0 <= brightness < 1.2  # the ramp already fills its window
+    # Rendering with the suggestion puts the median near mid-grey
+    grey = p.render_image("1", view, brightness=brightness, gamma=gamma)[..., 0]
+    assert abs(np.median(grey) - 128) < 8
+
+
+def test_auto_stretch_brightens_a_dark_view(tmp_path):
+    p = _ramp_project(tmp_path)
+    view = {"name": "g", "data": ["$B1"], "cmap": "gray", "vmin": 0, "vmax": 1990}
+    brightness, gamma = p.auto_stretch("1", view)
+    assert brightness > 5
+
+
+def test_auto_route(client, logged_in_user, project):
+    image_id = project.image_ids[0]
+    response = client.get(f"/api/v1/images/{image_id}/views/RGB/auto")
+    assert response.status_code == 200
+    assert set(response.get_json()) == {"brightness", "gamma"}
+    assert client.get(f"/api/v1/images/{image_id}/views/nope/auto").status_code == 404

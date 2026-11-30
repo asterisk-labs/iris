@@ -109,16 +109,27 @@ export interface ToolSlice {
   setCurrentClass: (classId: number) => void;
 }
 
-/** CSS filters on the image views. */
-export interface FilterSlice {
+/**
+ * How one view is stretched: brightness in percent (100 as configured) and
+ * gamma (above 1 lifts the shadows). With `auto`, both are worked out by the
+ * server for each image the view shows.
+ */
+export interface ViewStretch {
   brightness: number;
-  /** Gamma of the image views; 1 as configured, above 1 lifts the shadows */
   gamma: number;
+  auto: boolean;
+}
+
+/** Brightness and gamma per view, and CSS filters on all image views. */
+export interface FilterSlice {
+  /** By view name; a view not in here has the defaults */
+  stretches: Record<string, ViewStretch>;
   saturation: number;
   contrast: boolean;
   invert: boolean;
-  setBrightness: (value: number) => void;
-  setGamma: (value: number) => void;
+  setStretch: (view: string, change: Partial<ViewStretch>) => void;
+  /** Ask the server for a stretch that suits this image, and turn auto on */
+  autoStretch: (view: string, imageId: string) => Promise<void>;
   setSaturation: (value: number) => void;
   setContrast: (enabled: boolean) => void;
   setInvert: (enabled: boolean) => void;

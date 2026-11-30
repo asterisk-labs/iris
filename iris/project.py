@@ -599,11 +599,10 @@ class Project:
         else:
             return self['images']['path'].format(id=image_id)
 
-    def render_image(self, image_id, view, brightness=1.0, gamma=1.0):
-        """The view as an RGB uint8 array. brightness scales the stretch
-        window of every band, so that clipped values can come back; gamma
-        then maps each stretched value v to v ** (1 / gamma), so gamma
-        above 1 lifts the shadows."""
+    def _scaled_bands(self, image_id, view):
+        """The bands of a view, scaled so that the view's window (vmin/vmax,
+        clip, or the band's range) runs from 0 to 1, but not clipped. Also
+        returns whether one expression gave all three channels."""
         # Find all required variables
         bands = find_bands(view['data'])
         image = self.get_image(image_id, bands=bands)
@@ -623,7 +622,6 @@ class Project:
 
             rgb_bands[i] = band
 
-        # Stretch between 0->1, with percentile clip if specified in view
         if 'clip' in view and ('vmin' in view or 'vmax' in view):
             raise ValueError("Cannot specify both 'clip' and 'vmin'/'vmax' in view")
 
@@ -633,14 +631,21 @@ class Project:
                 return np.percentile(z, clip), np.percentile(z, 100 - clip)
             return view.get('vmin', z.min()), view.get('vmax', z.max())
 
-        def linear_scale(z):
+        def scale(z):
             low, high = window(z)
-            # Brightness above 1 narrows the window, so dark values spread
-            # out; below 1 it widens it, bringing back what was clipped
-            high = low + (high - low) / brightness
-            return np.clip((z - low) / (high - low), 0, 1)
+            return (z - low) / ((high - low) or 1)
 
-        rgb_bands = list(map(linear_scale, rgb_bands))
+        return [scale(band) for band in rgb_bands], three
+
+    def render_image(self, image_id, view, brightness=1.0, gamma=1.0):
+        """The view as an RGB uint8 array. brightness scales the stretch
+        window of every band, so that clipped values can come back; gamma
+        then maps each stretched value v to v ** (1 / gamma), so gamma
+        above 1 lifts the shadows."""
+        scaled, three = self._scaled_bands(image_id, view)
+        # Brightness above 1 narrows the window, so dark values spread out;
+        # below 1 it widens it, bringing back what was clipped
+        rgb_bands = [np.clip(band * brightness, 0, 1) for band in scaled]
         if gamma != 1:
             rgb_bands = [band ** (1 / gamma) for band in rgb_bands]
 
@@ -651,6 +656,25 @@ class Project:
 
         rgb_bands = np.dstack(rgb_bands)
         return (255*rgb_bands).astype('uint8')
+
+    def auto_stretch(self, image_id, view):
+        """A best guess at brightness and gamma for a view of an image: the
+        brightness clips the brightest 1% of values (over all channels
+        together, so that colours keep their balance), and the gamma then
+        puts the median at mid-grey. Not histogram equalisation, which
+        would spread noise as far as real detail."""
+        scaled, _ = self._scaled_bands(image_id, view)
+        # About a million values are plenty for two percentiles
+        step = max(1, int(np.sqrt(np.size(scaled[0]) / 1e6)))
+        values = np.concatenate([np.ravel(band[::step, ::step]) for band in scaled])
+        values = values[np.isfinite(values)]
+        if values.size == 0:
+            return 1.0, 1.0
+        top = np.percentile(values, 99)
+        brightness = float(np.clip(1 / top, 0.05, 8)) if top > 0 else 1.0
+        median = float(np.median(np.clip(values * brightness, 0, 1)))
+        gamma = float(np.clip(np.log(median) / np.log(0.5), 0.2, 5)) if 0 < median < 1 else 1.0
+        return round(brightness, 2), round(gamma, 2)
 
     def get_metadata(self, image_id):
         filename = self['images'].get('metadata', False)

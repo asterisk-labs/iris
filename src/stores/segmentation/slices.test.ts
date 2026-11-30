@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { DEFAULT_STRETCH, stretchOf } from './filterSlice';
 import { useSegmentationStore } from './index';
 import { MaskHistory } from '../../segmentation/mask/history';
 import type { ClassConfig, ProjectConfig } from '../../types/iris';
@@ -78,22 +79,32 @@ describe('tool slice', () => {
 });
 
 describe('filter slice', () => {
-  it('steps and clamps brightness and saturation, and resets', () => {
-    store().changeBrightness(true);
+  it('keeps brightness and gamma per view, clamps them, and resets', () => {
+    store().setStretch('RGB', { brightness: 5000, auto: true });
+    expect(stretchOf(store(), 'RGB')).toEqual({ brightness: 800, gamma: 1, auto: true });
+    expect(stretchOf(store(), 'NIR')).toEqual(DEFAULT_STRETCH);
+    // A hand-set value turns auto off
+    store().setStretch('RGB', { gamma: 9 });
+    expect(stretchOf(store(), 'RGB')).toEqual({ brightness: 800, gamma: 5, auto: false });
+    store().setStretch('RGB', { gamma: 0.123 });
+    expect(stretchOf(store(), 'RGB').gamma).toBe(0.2);
+    store().setStretch('RGB', { gamma: 1.234 });
+    expect(stretchOf(store(), 'RGB').gamma).toBe(1.23);
+    store().setStretch('NIR', { brightness: 50 });
+    store().changeBrightness(false);
+    expect(stretchOf(store(), 'RGB').brightness).toBe(790);
+    expect(stretchOf(store(), 'NIR').brightness).toBe(40);
     store().changeSaturation(false);
-    expect(store()).toMatchObject({ brightness: 110, saturation: 80 });
-    store().setBrightness(5000);
-    expect(store().brightness).toBe(800);
     store().setContrast(true);
     store().resetFilters();
-    expect(store()).toMatchObject({ brightness: 100, gamma: 1, saturation: 100, contrast: false, invert: false });
-    store().setGamma(9);
-    expect(store().gamma).toBe(5);
-    store().setGamma(0.123);
-    expect(store().gamma).toBe(0.2);
-    store().setGamma(1.234);
-    expect(store().gamma).toBe(1.23);
+    expect(store()).toMatchObject({ stretches: {}, saturation: 100, contrast: false, invert: false });
+  });
+
+  it('keeps the stretches for the next page load, and clears them on reset', () => {
+    store().setStretch('RGB', { brightness: 150, gamma: 2, auto: true });
+    expect(JSON.parse(localStorage.getItem('iris.viewStretches') ?? '{}')).toEqual({ RGB: { brightness: 150, gamma: 2, auto: true } });
     store().resetFilters();
+    expect(localStorage.getItem('iris.viewStretches')).toBe('{}');
   });
 });
 

@@ -25,6 +25,20 @@ def index():
     )
 
 @requires_auth
+def auto_stretch(image_id, view):
+    """Brightness and gamma that suit this view of this image, as the
+    factors the view route takes."""
+    project = current_project()
+    if image_id not in project.image_ids or view not in project['views']:
+        return flask.make_response('Unknown image or view!', 404)
+    try:
+        brightness, gamma = project.auto_stretch(image_id, project['views'][view])
+    except ExpressionError as error:
+        return flask.make_response(f"View '{view}': {error}", 400)
+    return flask.jsonify({'brightness': brightness, 'gamma': gamma})
+
+
+@requires_auth
 def image(image_id, view):
     project = current_project()
     if image_id not in project.image_ids or view not in project['views']:

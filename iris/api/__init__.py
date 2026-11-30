@@ -71,6 +71,7 @@ def all_routes():
         _route('GET', '/images', segmentation_api.list_images, '/segmentation/api/images/list'),
         _route('GET', '/images/<image_id>/next', segmentation_api.next_image),
         _route('GET', '/images/<image_id>/views/<view>', main.image, '/image/<image_id>/<view>'),
+        _route('GET', '/images/<image_id>/views/<view>/auto', main.auto_stretch),
         _route('GET', '/images/<image_id>/info', main.image_info, '/image_info/<image_id>'),
         _route('GET', '/images/<image_id>/metadata', main.metadata, '/metadata/<image_id>'),
         _route('GET', '/images/<image_id>/thumbnail', main.thumbnail, '/thumbnail/<image_id>'),

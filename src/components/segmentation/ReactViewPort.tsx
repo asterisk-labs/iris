@@ -11,6 +11,7 @@ import type { ViewConfig } from '../../stores/segmentationStore';
 import { useSegmentationStore } from '../../stores/segmentationStore';
 import { useTheme } from '../../contexts/ThemeContext';
 import MapView from './MapView';
+import ViewStretchControls from './ViewStretchControls';
 
 interface ReactViewPortProps {
   view: ViewConfig;
@@ -31,6 +32,7 @@ const ReactViewPort: React.FC<ReactViewPortProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [selectedViewName, setSelectedViewName] = useState(view.name);
+  const [stretchOpen, setStretchOpen] = useState(false);
   const { theme } = useTheme();
 
   const { views, addView, removeView, replaceView } = useSegmentationStore(useShallow(s => ({ views: s.views, addView: s.addView, removeView: s.removeView, replaceView: s.replaceView })));
@@ -194,6 +196,11 @@ const ReactViewPort: React.FC<ReactViewPortProps> = ({
         <div style={viewLabelStyle}>{view.name}</div>
       )}
 
+      {/* Brightness and gamma of this view; stays open without the hover */}
+      {stretchOpen && view.type === 'image' && (
+        <ViewStretchControls view={view.name} imageId={imageId} onClose={() => setStretchOpen(false)} />
+      )}
+
       {/* Controls Overlay */}
       <div style={controlsStyle}>
         {/* Top row: selector + buttons */}
@@ -219,6 +226,20 @@ const ReactViewPort: React.FC<ReactViewPortProps> = ({
               onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = theme.buttonSecondaryBg; }}
             >
               &minus;
+            </button>
+          )}
+
+          {view.type === 'image' && (
+            <button
+              style={{ ...iconButtonStyle, ...(stretchOpen ? { borderColor: theme.primary } : {}) }}
+              onClick={(e) => { e.stopPropagation(); setStretchOpen((open) => !open); }}
+              title="Brightness and gamma of this view"
+              aria-label="Brightness and gamma of this view"
+              aria-expanded={stretchOpen}
+              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = theme.buttonSecondaryHover; }}
+              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = theme.buttonSecondaryBg; }}
+            >
+              &#9680;
             </button>
           )}
 
