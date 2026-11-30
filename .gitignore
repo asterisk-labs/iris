@@ -133,3 +133,4 @@ dmypy.json
 cypress/screenshots/
 cypress/videos/
 node_modules
+scripts/demo_data/work/

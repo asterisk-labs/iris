@@ -82,6 +82,12 @@ class ViewConfig(_Model):
 
 
 class AIModelConfig(_Model):
+    type: Optional[Literal['lightgbm', 'linear']] = Field(
+        None, description='lightgbm (trees, the default) or linear (logistic regression, for embeddings)')
+    linear_c: Optional[Annotated[Number, Field(gt=0)]] = Field(
+        None, description='Inverse regularisation of the linear model: smaller is simpler')
+    class_weight: Optional[Literal['balanced']] = Field(
+        None, description='balanced weighs classes by how rarely they are painted')
     bands: Optional[list[StrictStr]] = Field(None, description='null for all bands')
     train_ratio: Optional[Number] = None
     max_train_pixels: Optional[StrictInt] = None
@@ -107,7 +113,8 @@ class AIModelConfig(_Model):
 
 
 class SegmentationConfig(_Model):
-    path: StrictStr
+    path: Optional[StrictStr] = Field(
+        None, description='Where the merged masks go; <project>.iris/segmentation/{id}/mask.png when absent')
     mask_encoding: Optional[Literal['integer', 'binary', 'rgb', 'rgba']] = None
     mask_area: Optional[tuple[StrictInt, StrictInt, StrictInt, StrictInt]] = Field(
         None, description='[x0, y0, x1, y1]; the whole image when absent')
@@ -136,6 +143,8 @@ class ProjectConfig(_Model):
     host: Optional[StrictStr] = None
     port: Optional[Annotated[StrictInt, Field(ge=0, le=65535)]] = None
     debug: Optional[StrictBool] = None
+    guests: Optional[StrictBool] = Field(
+        None, description='Let people in as guests, without an account (default false)')
     path: Optional[StrictStr] = None
     images: ImagesConfig
     classes: Annotated[list[ClassConfig], Field(min_length=1)]

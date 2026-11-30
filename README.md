@@ -16,7 +16,7 @@ only)](https://img.shields.io/conda/vn/conda-forge/qcmanybody?color=blue&logo=an
 <img src="preview/segmentation.png" />
 
 Tool for manual image segmentation of satellite imagery (or images in general). It was designed to accelerate the creation of machine learning training datasets for Earth Observation. This application is a flask app which can be run locally. Special highlights:
-* Support by AI (gradient boosted decision tree) when doing image segmentation
+* Support by AI when doing image segmentation: LightGBM or a linear model (for embeddings), chosen in Preferences
 * Multiple and configurable views for multispectral imagery
 * Simple setup with pip and one configuration file
 * Platform independent app (runs on Linux, Windows and Mac OS)
@@ -26,7 +26,7 @@ Tool for manual image segmentation of satellite imagery (or images in general). 
 
 ### Prerequisites
 
-IRIS requires Python 3.12 or higher and Node.js 18+ for the admin interface. We recommend using [UV](https://docs.astral.sh/uv/) for Python and dependency management.
+IRIS requires Python 3.12 or higher. Node.js 20 (see `.nvmrc`) is only needed to rebuild the frontend, whose built bundle is committed. We recommend using [UV](https://docs.astral.sh/uv/) for Python and dependency management.
 
 #### Install UV
 
@@ -47,16 +47,16 @@ pip install uv
 
 #### Install Node.js
 
-IRIS admin interface requires Node.js 18 or higher for the React frontend.
+Only needed if you change the frontend (`src/`): Node.js 20, as in `.nvmrc`.
 
 **Using Node Version Manager (recommended):**
 ```bash
 # Install nvm (macOS/Linux)
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.0/install.sh | bash
 
-# Install and use Node.js 18
-nvm install 18
-nvm use 18
+# Install and use the Node.js version in .nvmrc (20)
+nvm install
+nvm use
 ```
 
 **Direct installation:**
@@ -152,8 +152,16 @@ pytest -v ... -- demo
 
 Having run the demo, you can then create a personalised config file, based on _demo/cloud-segmentation.json_. With your own config file, you can then instantiate your own custom project. <a href="https://github.com/ESA-PhiLab/iris/blob/master/docs/config.md">Here is a guide</a> on how to write your own config file.
 
+The images must be georeferenced GeoTIFFs, ideally COGs: each view is a map that shows the image at its place, over satellite imagery.
+
 ```bash
 uv run iris label <your-config-file>
+```
+
+A project on the Hugging Face Hub is downloaded to a folder of the same name in the current directory and opened from there. The masks are saved in that folder too.
+
+```bash
+uv run iris label hf://datasets/asterisk-labs/iris-datasets/hyperspectral/project.json
 ```
 
 ### Project Management Commands
@@ -194,7 +202,7 @@ IRIS includes a modern React-based admin interface for managing users, viewing p
 **Admin Features:**
 - **User Management**: View all users, manage admin privileges, track annotation progress
 - **Image Progress**: Monitor which images have been annotated and by whom  
-- **Quality Metrics**: View annotation scores, difficulty ratings, and time spent
+- **Quality Metrics**: View annotation scores and difficulty ratings (time spent is not recorded yet)
 - **Modern UI**: React Single Page Application with fast navigation
 
 Each user is given a random `image_seed` when their account is created,
@@ -254,8 +262,7 @@ Do not hand-merge conflicts in `iris/static/dist`; take either side, run
 The admin interface features:
 - **Modern React SPA** with client-side routing
 - **TypeScript** for type safety and better development experience  
-- **Hybrid architecture** supporting both React and legacy Flask content
-- **Incremental migration** path from Flask templates to React components
+- Flask serves the JSON API (`/api/v1`, listed in `iris/api/__init__.py`) and thin page templates; the pages themselves are React
 
 ### Running Tests
 

@@ -1,6 +1,12 @@
 // Generated from iris/schema.py by `python -m iris.schema`. Do not edit.
 
 export interface AIModelConfig {
+  /** lightgbm (trees, the default) or linear (logistic regression, for embeddings) */
+  type?: 'lightgbm' | 'linear' | null;
+  /** Inverse regularisation of the linear model: smaller is simpler */
+  linear_c?: number | null;
+  /** balanced weighs classes by how rarely they are painted */
+  class_weight?: 'balanced' | null;
   /** null for all bands */
   bands?: string[] | null;
   train_ratio?: number | null;
@@ -46,7 +52,8 @@ export interface ImagesConfig {
 }
 
 export interface SegmentationConfig {
-  path: string;
+  /** Where the merged masks go; <project>.iris/segmentation/{id}/mask.png when absent */
+  path?: string | null;
   mask_encoding?: 'integer' | 'binary' | 'rgb' | 'rgba' | null;
   /** [x0, y0, x1, y1]; the whole image when absent */
   mask_area?: [number, number, number, number] | null;
@@ -77,6 +84,8 @@ export interface ProjectConfig {
   host?: string | null;
   port?: number | null;
   debug?: boolean | null;
+  /** Let people in as guests, without an account (default false) */
+  guests?: boolean | null;
   path?: string | null;
   images: ImagesConfig;
   classes: ClassConfig[];

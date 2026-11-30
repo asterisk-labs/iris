@@ -163,11 +163,17 @@ img {
     height: 22px;
 }
 
-button:hover,.button:hover,.toolbutton:hover,.statusbutton:hover{
+button:hover,.button:hover,.statusbutton:hover{
     background-color: #f7fafc;
     border-color: rgba(0, 0, 0, 0.12);
     transform: translateY(-1px);
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+}
+
+/* The side columns style their own hover */
+.sidebar button:hover{
+    transform: none;
+    box-shadow: none;
 }
 
 .checked:hover{
@@ -435,20 +441,6 @@ td.upper-left {
   padding-bottom: 10px;
   background-color: black;
   color: white;
-}
-
-.view-canvas {
-    border: 1px solid black;
-    background-color: transparent;
-    cursor: crosshair;
-    position: absolute; left: 0; top: 0;
-    -webkit-touch-callout: none; /* iOS Safari */
-    -webkit-user-select: none; /* Safari */
-     -khtml-user-select: none; /* Konqueror HTML */
-       -moz-user-select: none; /* Old versions of Firefox */
-        -ms-user-select: none; /* Internet Explorer/Edge */
-            user-select: none; /* Non-prefixed version, currently
-                                  supported by Chrome, Opera and Firefox */
 }
 
 .view-description {

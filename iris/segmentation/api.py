@@ -103,6 +103,7 @@ def list_images():
             'annotation_count': len(image_actions),
             'shape': [height, width],
             'mask_area': project.get_mask_area(image_id),
+            'corners': project.get_corners(image_id),
         })
 
     return flask.jsonify({
@@ -152,7 +153,7 @@ def export_geotiff(image_id):
 
         # Load user's mask
         try:
-            from iris.segmentation import read_masks
+            from iris.segmentation import NO_LABEL, read_masks
             final_mask, user_mask = read_masks(image_id, user_id)
         except FileNotFoundError:
             return flask.jsonify({
@@ -255,6 +256,7 @@ def export_geotiff(image_id):
             dst.set_band_description(2, 'Green')
             dst.set_band_description(3, 'Blue')
             dst.set_band_description(4, 'Segmentation Mask')
+            dst.update_tags(4, unlabelled=NO_LABEL)
 
         # Send file to user
         return flask.send_file(

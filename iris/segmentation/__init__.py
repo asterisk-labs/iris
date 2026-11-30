@@ -1,24 +1,33 @@
+import base64
 import json
 import os
 import time
 from datetime import datetime
 from glob import glob
-from os.path import basename, dirname, join
+from os.path import basename, dirname, exists, join
 
 import flask
-import lightgbm as lgb
 import numpy as np
 from scipy.ndimage import convolve
 from skimage.filters import sobel
 from skimage.io import imsave
 from skimage.segmentation import felzenszwalb
 from sklearn.metrics import accuracy_score, f1_score, jaccard_score
-from sklearn.model_selection import train_test_split
 
+from iris.ml.models import get_model
+from iris.ml.sampling import score, split_train_test
 from iris.models import Action, User, db
 from iris.project import current_project
-from iris.segmentation.training import filter_training_pixels, meshgrid_features
+from iris.segmentation.training import (
+    feature_rows,
+    image_bands,
+    meshgrid_features,
+    predict_in_strips,
+)
 from iris.user import requires_auth
+
+# Mask value of a pixel nobody labelled yet, neither the user nor the AI
+NO_LABEL = 255
 
 segmentation_app = flask.Blueprint(
     'segmentation', __name__,
@@ -63,12 +72,26 @@ def get_mask_filenames(image_id, user_id=None):
 
     return final_mask, user_mask
 
+def load_final_mask(path):
+    """Class of each pixel of a saved final mask, NO_LABEL where it has none
+
+    The mask is saved with one boolean layer per class, so a pixel without a
+    class has no layer set. Masks saved before NO_LABEL existed used class 0
+    for that, so an untouched one (all 0 and nothing painted by the user) is
+    read as unlabelled.
+    """
+    layers = np.load(path)
+    final_mask = np.where(layers.any(axis=-1), layers.argmax(axis=-1), NO_LABEL).astype(np.uint8)
+    user_mask_file = path[:-len('final.npy')] + 'user.npy'
+    if not final_mask.any() and exists(user_mask_file) and not np.load(user_mask_file).any():
+        final_mask[:] = NO_LABEL
+    return final_mask
+
 def read_masks(image_id, user_id):
     """Read the final and user mask"""
     final_mask_file, user_mask_file = get_mask_filenames(image_id, user_id)
 
-    final_mask = np.load(final_mask_file)
-    final_mask = np.argmax(final_mask, axis=-1)
+    final_mask = load_final_mask(final_mask_file)
     user_mask = np.load(user_mask_file)
     return final_mask, user_mask
 
@@ -81,11 +104,14 @@ def compute_merged_mask(final_masks):
                     class indices for each user's mask
 
     Returns:
-        2D numpy array of shape (height, width) with merged class indices
+        2D numpy array of shape (height, width) with merged class indices,
+        NO_LABEL where no user labelled the pixel
     """
     # Unfortunately, there is no fast standard solution for mode in numpy or
     # scipy (scipy.stats.mode is not optimised for our case):
-    classes = dict(enumerate(np.unique(final_masks)))
+    classes = dict(enumerate(c for c in np.unique(final_masks) if c != NO_LABEL))
+    if not classes:
+        return np.full(final_masks.shape[:-1], NO_LABEL, dtype=np.uint8)
     class_votes = np.zeros((*final_masks.shape[:-1], len(classes)))
 
     for u in range(final_masks.shape[-1]):
@@ -101,6 +127,7 @@ def compute_merged_mask(final_masks):
     # Retranslate to original classes (we initialised class_votes not with the
     # original class indices):
     merged_mask = np.vectorize(classes.__getitem__, otypes=[np.uint8])(winner_indices)
+    merged_mask[class_votes.max(axis=-1) == 0] = NO_LABEL
 
     return merged_mask
 
@@ -110,7 +137,7 @@ def merge_masks(image_id):
     project = current_project()
     final_mask_paths = get_mask_filenames(image_id, user_id="*")[0]
     users, final_masks = zip(*[
-        [basename(path).split('_')[0], np.argmax(np.load(path), axis=-1)]
+        [basename(path).split('_')[0], load_final_mask(path)]
         for path in glob(final_mask_paths)
     ])
     final_masks = np.dstack(final_masks)
@@ -167,10 +194,11 @@ def encode_mask(mask, mode='binary'):
         mask: 2D integer numpy array.
         mode: Defines how to encode the mask.
             * integer: Each class will be represented by an integer (does not
-                change the mask).
+                change the mask, unlabelled pixels stay NO_LABEL).
             * binary: Each class gets its own boolean layer.
             * rgb: Each class will be saved with its original RGB colour.
             * rgba: Each class will be saved with its original RGBA colour.
+            Unlabelled pixels are 0 in the binary, rgb and rgba modes.
 
     Returns:
         Encoded numpy array.
@@ -187,7 +215,7 @@ def encode_mask(mask, mode='binary'):
     else:
         raise ValueError("Unknown encoding mode:", mode)
 
-    encoded_mask = np.empty((*mask.shape, n_last_dimension))
+    encoded_mask = np.zeros((*mask.shape, n_last_dimension))
     for c, klass in enumerate(project['classes']):
         if mode == 'binary':
             encoded_mask[..., c] = mask == c
@@ -303,79 +331,49 @@ def predict_mask(image_id):
 
     # How to exclude certain bands?
     image_dict = project.get_image(image_id, bands=config['ai_model']['bands'])
-    image = image_dict_to_array(image_dict)
-
-    n_channels = image.shape[-1]
 
     # Select only the masking area (per image: the configured area, or the
     # whole image when none is configured):
     area = project.get_mask_area(image_id)
     mask_width, mask_height = project.get_mask_shape(image_id)
-    mask_area = (
-        slice(area[1], area[3]),
-        slice(area[0], area[2]),
-        slice(None, None, None)
-    )
-    mask_size = mask_width * mask_height
-    image = image[mask_area]
+    bands = [b[area[1]:area[3], area[0]:area[2]] for b in image_bands(image_dict)]
 
+    # Every pixel the user painted; the server keeps some back to test on
     data = json.loads(flask.request.data)
+    ai_model = config['ai_model']
     try:
-        user_indices, user_labels = filter_training_pixels(
-            data['user_pixels'], data['user_labels']
+        split = split_train_test(
+            data['user_pixels'], data['user_labels'],
+            ai_model['train_ratio'], ai_model['max_train_pixels'],
         )
+        model = get_model(ai_model)
     except ValueError as error:
         return flask.make_response(str(error), 400)
 
-    inputs = [image]
+    # One 2D array per feature; they are only stacked a strip at a time
+    features = list(bands)
     if config['ai_model']['use_edge_filter']:
-        edges = np.dstack([
-            sobel(image[..., i])
-            for i in range(n_channels)
-        ])
-        inputs.append(edges)
+        features.extend(sobel(band) for band in bands)
 
     if config['ai_model']['use_meshgrid']:
-        inputs.extend(meshgrid_features(
-            image.shape, config['ai_model']['meshgrid_cells']
-        ))
+        features.extend(
+            grid[..., 0] for grid in meshgrid_features(
+                (mask_height, mask_width), config['ai_model']['meshgrid_cells']
+            )
+        )
 
     if config['ai_model']['use_superpixels']:
-        super_pixels = felzenszwalb(
+        image = np.dstack(bands)
+        features.append(felzenszwalb(
             image, scale=image.shape[0]/5, sigma=4, min_size=100
-        )
-        inputs.append(super_pixels)
+        ))
 
-    inputs = np.dstack(inputs).reshape(mask_size, -1)
-
-    train_indices, val_indices, train_labels, val_labels = train_test_split(
-        user_indices, user_labels, stratify=user_labels,
-        test_size=0.3, random_state=42
-    )
-
-    gbm = lgb.LGBMClassifier(
-        num_leaves=config['ai_model']['n_leaves'],
-        max_bin=128,
-        max_depth=config['ai_model']['max_depth'],
-        # min_data_in_leaf=1000,
-        # bagging_fraction=0.2,
-        # boosting_type='dart',
-        tree_learner='data',
-        learning_rate=0.05,
-        n_estimators=config['ai_model']['n_estimators'],
-        n_jobs=config['ai_model'].get('n_jobs', 4),
-    )
-    early_stopping = lgb.early_stopping(4, verbose=False)
-    gbm.fit(
-        inputs[train_indices, :], train_labels,
-        eval_set=[(inputs[val_indices, :], val_labels)],
-        callbacks=[early_stopping]
-    )
+    started = time.time()
+    model.fit(feature_rows(features, split.train_pixels), split.train_labels)
+    fit_seconds = time.time() - started
 
     # predict the mask for the whole image:
-    predictions = gbm.predict(
-        inputs, num_iteration=gbm.best_iteration_
-    )
+    predictions = predict_in_strips(model, features)
     predictions = predictions.astype(np.uint8)
 
     # Apply suppression filter:
@@ -391,9 +389,11 @@ def predict_mask(image_id):
         suppress = 100 * neighbourhood_ratio.ravel() < config['ai_model']['suppression_threshold']
         predictions[suppress] = config['ai_model']['suppression_default_class']
 
-    # Return the results:
-    response = flask.make_response(
-        predictions.tobytes()
-    )
-    response.headers.set('Content-Type', 'application/octet-stream')
-    return response
+    errors, metrics = score(predictions, split, len(project['classes']))
+    return flask.jsonify({
+        'mask': base64.b64encode(predictions.tobytes()).decode(),
+        'errors': base64.b64encode(errors.tobytes()).decode(),
+        **metrics,
+        'model': {**model.describe(), 'n_features': len(features), 'fit_seconds': round(fit_seconds, 3)},
+    })
+
