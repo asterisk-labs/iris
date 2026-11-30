@@ -54,12 +54,30 @@ reset and predict, would cut this to a few MB in normal use.
 
 ### `save_mask` magic-byte check uses `and`
 
-*Found on `finish-migration`.*
+*Found on `finish-migration`. Fixed in #22, which is not merged yet.*
 
 `iris/segmentation/__init__.py`, `save_mask`:
 `elif data[0] != 254 and data[-1] != 254:` rejects the upload only when
 *both* magic bytes are wrong. It should be `or`. The length check above
 it catches most corruption, so impact is low.
+
+### Time spent on an image is never recorded
+
+*Found 2026-11-30.*
+
+`Action.time_spent` (`iris/models.py`) is never written, so the admin pages
+and profiles always show 0. The frontend would have to send the time with
+each save (it knows when the image was opened).
+
+### `$B1` does not work when `images.path` is a single string
+
+*Found on `part0-remaining`.*
+
+`docs/config.md` says bands of a single image file are `$B1`, `$B2`, ...
+`Project.load_from` turns a string `images.path` into
+`{"pictures": path}`, so the bands are only found as `$pictures.B1`, and
+`$B1` fails with "Unknown band". Either keep a flat lookup for the one-source
+case in `iris/expressions.py`, or change the docs.
 
 ---
 

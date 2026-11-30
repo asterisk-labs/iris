@@ -9,6 +9,13 @@ PR asterisk-labs/iris#1. No legacy JavaScript is served; the gate test
 a non-square project (decision 4), Cypress (needs Xvfb on cirrus), and
 browsers other than Chromium.
 
+**Superseded in parts (2026-11-30):** this is a historical plan. The canvas
+viewer it describes was replaced by MapLibre maps (#29:
+`src/components/segmentation/MapView.tsx`, `src/segmentation/map/`), prediction
+moved to `/api/v1/images/<id>/predict` with sampling and scoring on the server
+(#31, `iris/ml/`), and config validation to `iris/schema.py`. Paths below may
+not exist any more.
+
 Goal: the segmentation page is one TypeScript application. No legacy
 script tags, no `vars`, no `window.*FromStore` bridge, no custom-event
 plumbing between layers, and state held in one store built from slice files

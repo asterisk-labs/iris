@@ -30,7 +30,15 @@ Set the port which IRIS is served on. Defaults to 5000.
 Set the host IP address for IRIS. The default value 127.0.0.1 means IRIS will only be visible on the local machine. If you want to expose IRIS publicly as a web application, we recommend setting the host to 0.0.0.0 and adjusting your router / consulting with your network administrators accordingly.
 <i>Example:</i>
 ```
-"host": 0.0.0.0
+"host": "0.0.0.0"
+```
+
+## guests
+Optional, `false` by default. When `true`, the login form offers "Continue without an account", which creates a `guest-…` user that can annotate but is never an admin.
+
+<i>Example:</i>
+```
+"guests": true
 ```
 
 ## images
@@ -47,7 +55,7 @@ A dictionary which defines the inputs.
 ```
 
 ### images : path
-This hold the input path to the images. Can be either a string containing an existing path with the placeholder `{id}` or a dictionary of paths with the placeholder `{id}` (see examples below). The placeholder will be replaced by the unique id of the current image. IRIS can load standard image formats (like *png* or *tif*),  theoretically all kind of files that can be opened by GDAL/rasterio (such as *geotiff* or *vrt*) and numpy files (*npy*). The arrays inside the numpy files should have the shape HxWxC.
+This hold the input path to the images. Can be either a string containing an existing path with the placeholder `{id}` or a dictionary of paths with the placeholder `{id}` (see examples below). The placeholder will be replaced by the unique id of the current image. IRIS can load standard image formats (like *png* or *tif*),  theoretically all kind of files that can be opened by GDAL/rasterio (such as *geotiff* or *vrt*) and numpy files (*npy*). The arrays inside the numpy files should have the shape HxWxC. The viewer places each image on a map, so it only shows georeferenced images (a GeoTIFF or VRT with a CRS); png and npy files can be used for the AI but are not displayed. For images with many bands, see the note on tiled, band interleaved GeoTIFFs below.
 
 <i>Example:</i>
 When you have one folder `images` containing your images in *tif* format:
@@ -104,7 +112,7 @@ Optional thumbnail files for the images. Path must contain a placeholder `{id}`.
 ```
 
 ### images : metadata
-Optional metadata for the images. Path must contain a placeholder `{id}`. Metadata files can be in json, yaml or another text file format. json and yaml files will be parsed and made accessible via the GUI. If the metadata contains the key `location` with a list of two floats (longitude and latitude), it can be used for a bingmap view. If you cannot provide any metadata, just leave it out or set it to `false`.
+Optional metadata for the images. Path must contain a placeholder `{id}`. Metadata files can be in json, yaml or another text file format. json and yaml files will be parsed and made accessible via the GUI. If you cannot provide any metadata, just leave it out or set it to `false`.
 
 <i>Example:</i>
 ```
@@ -163,7 +171,7 @@ Since this app was developed for multi-spectral satellite data (i.e. images with
         *type:* Must be `image`.
     </li>
     <li>
-        *data:* Can be either one string (monochrome image) or a list of three strings (rgb image). Each string must contain an expression that returns a valid band array. It can contain arithmetic (`+ - * / // % **`), single comparisons, `& | ^ ~`, the constant `PI` and calls of `max`, `min`, `mean`, `median`, `log`, `exp`, `sin`, `cos`, `edges` and `superpixels`. Anything else (e.g. indexing, or methods such as `.clip()`) is rejected. One refers to the bands by using variable names starting with `$B`, e.g. `$B1` for the first band of the image file. If you set `image:path` to a dictionary, you need the file identifiers as prefix, i.e. `$FileIdentifier.B1` (e.g. `$Sentinel2.B1`).
+        *data:* Can be either one string (monochrome image) or a list of three strings (rgb image). Each string must contain an expression that returns a valid band array. It can contain arithmetic (`+ - * / // % **`), single comparisons, `& | ^ ~`, the constant `PI` and calls of `max`, `min`, `mean`, `median`, `log`, `exp`, `sin`, `cos`, `edges` and `superpixels`. `$Source.B14:B77` stands for every band from 14 to 77 of a source, and `pca(...)` turns any number of bands into their first three principal components, shown as red, green and blue: `"data": "pca($AlphaEarth.B1:B64)"` with `"clip": 2` is a good way to look at an embedding. The components are fitted per image, so the same colour can mean different things in two images. Anything else (e.g. indexing, or methods such as `.clip()`) is rejected. One refers to the bands by using variable names starting with `$B`, e.g. `$B1` for the first band of the image file. If you set `image:path` to a dictionary, you need the file identifiers as prefix, i.e. `$FileIdentifier.B1` (e.g. `$Sentinel2.B1`).
     </li>
     <li>
         *cmap:* If `data` contains only one string (monochrome image), you can set a matplotlib colormap name here to render that image.
@@ -212,7 +220,7 @@ Since this app was developed for multi-spectral satellite data (i.e. images with
 
 ## view_groups
 Views are displayed in groups. In the GUI of IRIS, you will be able to switch between different groups quickly.
-The group `default` must always be set, further groups are optional.
+Optional: without `view_groups`, the first three views form the `default` group.
 
 ```
 "view_groups": {
@@ -261,13 +269,21 @@ Defines how to measure the score achieved by the user for each mask. Can be
 ```
 
 ### segmentation : ai_model
-Settings for the per-image gradient boosting model behind the AI button,
+Settings for the per-image model behind the AI button (LightGBM or linear, see `type`),
 or `false` to turn the AI off. Each user can override these in their
 preferences; the project file sets the defaults. All keys are optional and
 take the values in the [default configuration file](../iris/default_config.json).
 
 - `bands`: list of band names (for example `["$Sentinel2.B2", "$Sentinel2.B3"]`)
   to train on, or `null` for all bands.
+- `type`: `lightgbm` (the default; gradient-boosted trees) or `linear`
+  (logistic regression on standardised features). The linear model is meant
+  for embedding bands such as AlphaEarth; on raw reflectance it is usually
+  worse. Each user can switch in Preferences, and the next prediction uses it.
+- `linear_c`: regularisation of the linear model; smaller values give a
+  simpler model. Default 1.
+- `class_weight`: `null`, or `"balanced"` to weigh classes by how rarely
+  they were painted.
 - `train_ratio`, `max_train_pixels`: share of each class's painted pixels
   used for training, and a cap per class.
 - `n_estimators`, `max_depth`, `n_leaves`: LightGBM tree parameters.
