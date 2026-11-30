@@ -177,7 +177,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ expanded, onToggle, onSelectCla
   const [classHovered, setClassHovered] = React.useState(false);
 
   const { showImage, showSatellite, toggleImage, toggleSatellite } = useSegmentationStore(useShallow(s => ({ showImage: s.showImage, showSatellite: s.showSatellite, toggleImage: s.toggleImage, toggleSatellite: s.toggleSatellite })));
-  const { showMask, toggleMask, maskType, setMaskType, brightness, saturation, contrast, invert, setBrightness, setSaturation, setContrast, setInvert, resetFilters, changeBrightness, changeSaturation, currentClass, classes } = useSegmentationStore(useShallow(s => ({ showMask: s.showMask, toggleMask: s.toggleMask, maskType: s.maskType, setMaskType: s.setMaskType, brightness: s.brightness, saturation: s.saturation, contrast: s.contrast, invert: s.invert, setBrightness: s.setBrightness, setSaturation: s.setSaturation, setContrast: s.setContrast, setInvert: s.setInvert, resetFilters: s.resetFilters, changeBrightness: s.changeBrightness, changeSaturation: s.changeSaturation, currentClass: s.currentClass, classes: s.classes })));
+  const { showMask, toggleMask, maskType, setMaskType, saturation, contrast, invert, setSaturation, setContrast, setInvert, resetFilters, changeBrightness, changeSaturation, currentClass, classes } = useSegmentationStore(useShallow(s => ({ showMask: s.showMask, toggleMask: s.toggleMask, maskType: s.maskType, setMaskType: s.setMaskType, saturation: s.saturation, contrast: s.contrast, invert: s.invert, setSaturation: s.setSaturation, setContrast: s.setContrast, setInvert: s.setInvert, resetFilters: s.resetFilters, changeBrightness: s.changeBrightness, changeSaturation: s.changeSaturation, currentClass: s.currentClass, classes: s.classes })));
   
   // Get current class name
   const currentClassName = currentClass >= 0 && currentClass < classes.length 
@@ -294,8 +294,8 @@ const RightPanel: React.FC<RightPanelProps> = ({ expanded, onToggle, onSelectCla
           ))}
         </SidebarGroup>
         <SidebarGroup expanded={false} last>
-          <ToolButton icon={`${ICONS}/brightness_up.png`} onClick={() => changeBrightness(true)} title="Brightness +10%" command="brightness_up" />
-          <ToolButton icon={`${ICONS}/brightness_down.png`} onClick={() => changeBrightness(false)} title="Brightness -10%" command="brightness_down" />
+          <ToolButton icon={`${ICONS}/brightness_up.png`} onClick={() => changeBrightness(true)} title="Brightness +10% (every view)" command="brightness_up" />
+          <ToolButton icon={`${ICONS}/brightness_down.png`} onClick={() => changeBrightness(false)} title="Brightness -10% (every view)" command="brightness_down" />
           <ToolButton icon={`${ICONS}/saturation_up.png`} onClick={() => changeSaturation(true)} title="Saturation +20%" command="saturation_up" />
           <ToolButton icon={`${ICONS}/saturation_down.png`} onClick={() => changeSaturation(false)} title="Saturation -20%" command="saturation_down" />
           <ToolButton icon={`${ICONS}/contrast.png`} checked={contrast} onClick={() => setContrast(!contrast)} title="Toggle contrast" command="toggle_contrast" />
@@ -362,55 +362,6 @@ const RightPanel: React.FC<RightPanelProps> = ({ expanded, onToggle, onSelectCla
       {/* Filters */}
       <Section title="Adjustments" command="fold_adjustments" last>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {/* Brightness Slider */}
-          <div {...tooltip('Brightness', 'brightness_up', 'brightness_down')}>
-            <div style={{ 
-              display: 'flex', 
-              justifyContent: 'space-between', 
-              alignItems: 'center',
-              marginBottom: '6px' 
-            }}>
-              <label style={{ 
-                fontSize: '12px', 
-                color: theme.gray600,
-                fontWeight: '500',
-              }}>
-                Brightness
-              </label>
-              <span style={{
-                fontSize: '11px',
-                color: theme.gray500,
-                fontWeight: '600',
-              }}>
-                {brightness}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="800"
-              step="10"
-              value={brightness}
-              onChange={(e) => setBrightness(Number(e.target.value))}
-              style={{ 
-                width: '100%',
-                height: '4px',
-                borderRadius: '2px',
-                outline: 'none',
-                background: `linear-gradient(to right, ${theme.sliderTrackFilled} 0%, ${theme.sliderTrackFilled} ${(brightness / 800) * 100}%, ${theme.sliderTrack} ${(brightness / 800) * 100}%, ${theme.sliderTrack} 100%)`,
-                WebkitAppearance: 'none',
-                appearance: 'none',
-                cursor: 'pointer',
-              }}
-              onInput={(e) => {
-                const target = e.target as HTMLInputElement;
-                const value = Number(target.value);
-                const percentage = (value / 800) * 100;
-                target.style.background = `linear-gradient(to right, ${theme.sliderTrackFilled} 0%, ${theme.sliderTrackFilled} ${percentage}%, ${theme.sliderTrack} ${percentage}%, ${theme.sliderTrack} 100%)`;
-              }}
-            />
-          </div>
-
           {/* Saturation Slider */}
           <div {...tooltip('Saturation', 'saturation_up', 'saturation_down')}>
             <div style={{ 

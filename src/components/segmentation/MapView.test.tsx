@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, render, screen } from '../../test/test-utils';
-import MapView from './MapView';
+import MapView, { RERENDER_DELAY_MS } from './MapView';
 import { useSegmentationStore } from '../../stores/segmentationStore';
 import { MaskHistory } from '../../segmentation/mask/history';
 import { NO_LABEL } from '../../segmentation/mask/MaskDocument';
@@ -53,10 +53,14 @@ vi.mock('maplibre-gl', () => ({ Map: FakeMap }));
 
 /** Images load at once */
 class LoadingImage {
+  static urls: string[] = [];
   onload: (() => void) | null = null;
   onerror: (() => void) | null = null;
   complete = true;
-  set src(_url: string) { setTimeout(() => this.onload?.()); }
+  set src(url: string) {
+    LoadingImage.urls.push(url);
+    setTimeout(() => this.onload?.());
+  }
 }
 
 const corners: Corners = [[8, 46], [8.1, 46], [8.1, 45.9], [8, 45.9]];
@@ -65,6 +69,7 @@ const view = { name: 'RGB', type: 'image' as const, description: '' };
 describe('MapView', () => {
   beforeEach(() => {
     FakeMap.instances = [];
+    LoadingImage.urls = [];
     vi.stubGlobal('Image', LoadingImage);
     useSegmentationStore.setState({
       maskDocument: null, maskHistory: new MaskHistory(), canUndo: false, canRedo: false,
@@ -148,5 +153,72 @@ describe('MapView', () => {
     render(<MapView view={view} imageId="coast" />);
     expect(FakeMap.instances).toHaveLength(0);
     expect(screen.getByText(/needs georeferenced COGs/)).toBeInTheDocument();
+  });
+
+  const stretch = (brightness: number, gamma = 1, auto = false) =>
+    act(() => useSegmentationStore.setState({ stretches: { RGB: { brightness, gamma, auto } } }));
+
+  it('renders the view again for a new brightness once the slider rests', async () => {
+    useSegmentationStore.setState({ stretches: {} });
+    await renderMap();
+    expect(LoadingImage.urls).toEqual(['/api/v1/images/coast/views/RGB']);
+
+    vi.useFakeTimers();
+    try {
+      stretch(120);
+      stretch(150);
+      act(() => { vi.advanceTimersByTime(RERENDER_DELAY_MS - 1); });
+      expect(LoadingImage.urls).toHaveLength(1);
+      act(() => { vi.advanceTimersByTime(1); });
+      expect(LoadingImage.urls).toEqual(['/api/v1/images/coast/views/RGB', '/api/v1/images/coast/views/RGB?brightness=1.5']);
+    } finally {
+      vi.useRealTimers();
+      useSegmentationStore.setState({ stretches: {} });
+    }
+  });
+
+  it('renders the view again for a new gamma, with the brightness, once the sliders rest', async () => {
+    useSegmentationStore.setState({ stretches: {} });
+    await renderMap();
+    vi.useFakeTimers();
+    try {
+      stretch(100, 1.5);
+      stretch(0, 1.5);
+      act(() => { vi.advanceTimersByTime(RERENDER_DELAY_MS); });
+      // The server takes at least 5% brightness
+      expect(LoadingImage.urls[LoadingImage.urls.length - 1]).toBe('/api/v1/images/coast/views/RGB?brightness=0.05&gamma=1.5');
+    } finally {
+      vi.useRealTimers();
+      useSegmentationStore.setState({ stretches: {} });
+    }
+  });
+
+  it('ignores the stretch of other views', async () => {
+    useSegmentationStore.setState({ stretches: {} });
+    await renderMap();
+    vi.useFakeTimers();
+    try {
+      act(() => useSegmentationStore.setState({ stretches: { NIR: { brightness: 300, gamma: 2, auto: false } } }));
+      act(() => { vi.advanceTimersByTime(RERENDER_DELAY_MS); });
+      expect(LoadingImage.urls).toEqual(['/api/v1/images/coast/views/RGB']);
+    } finally {
+      vi.useRealTimers();
+      useSegmentationStore.setState({ stretches: {} });
+    }
+  });
+
+  it('with auto on, asks the server for the stretch before the first render', async () => {
+    const fetchMock = vi.fn(async (_url: RequestInfo | URL) => new Response(JSON.stringify({ brightness: 1.5, gamma: 2 }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    useSegmentationStore.setState({ stretches: { RGB: { brightness: 100, gamma: 1, auto: true } } });
+    try {
+      await renderMap();
+      await vi.waitFor(() => expect(LoadingImage.urls).toEqual(['/api/v1/images/coast/views/RGB?brightness=1.5&gamma=2']));
+      expect(String(fetchMock.mock.calls[0][0])).toBe('/api/v1/images/coast/views/RGB/auto');
+      expect(useSegmentationStore.getState().stretches.RGB).toEqual({ brightness: 150, gamma: 2, auto: true });
+    } finally {
+      vi.unstubAllGlobals();
+      useSegmentationStore.setState({ stretches: {} });
+    }
   });
 });

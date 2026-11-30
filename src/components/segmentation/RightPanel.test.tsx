@@ -14,14 +14,14 @@ describe('RightPanel sections', () => {
 
   it('folds a section from its title and remembers it', () => {
     const { unmount } = renderPanel();
-    expect(screen.getByText('Brightness')).toBeInTheDocument();
+    expect(screen.getByText('Saturation')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /adjustments/i }));
-    expect(screen.queryByText('Brightness')).not.toBeInTheDocument();
+    expect(screen.queryByText('Saturation')).not.toBeInTheDocument();
 
     unmount();
     renderPanel();
-    expect(screen.queryByText('Brightness')).not.toBeInTheDocument();
+    expect(screen.queryByText('Saturation')).not.toBeInTheDocument();
   });
 
   it('folds the layers with their shortcut', () => {

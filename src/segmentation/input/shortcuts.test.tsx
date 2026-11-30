@@ -14,7 +14,7 @@ describe('keyboard shortcuts', () => {
   beforeEach(() => {
     useSegmentationStore.setState({
       classes, currentClass: 0, currentTool: 'draw', showMask: true, maskType: 'final',
-      contrast: false, invert: false, brightness: 100, saturation: 100, resetMaskConfirmOpen: false,
+      contrast: false, invert: false, stretches: { RGB: { brightness: 100, gamma: 1, auto: false } }, saturation: 100, resetMaskConfirmOpen: false,
     });
     useSegmentationStore.setState({ camera: { center: [8, 46], zoom: 14 }, showControls: false });
   });
@@ -56,9 +56,9 @@ describe('keyboard shortcuts', () => {
     handleShortcut('KeyI');
     expect(useSegmentationStore.getState()).toMatchObject({ contrast: true, invert: true });
     handleShortcut('ArrowUp');
-    expect(useSegmentationStore.getState().brightness).toBe(110);
+    expect(useSegmentationStore.getState().stretches.RGB.brightness).toBe(110);
     handleShortcut('KeyX');
-    expect(useSegmentationStore.getState()).toMatchObject({ contrast: false, invert: false, brightness: 100 });
+    expect(useSegmentationStore.getState()).toMatchObject({ contrast: false, invert: false, stretches: {} });
   });
 
   it('N asks to confirm resetting the mask', () => {
