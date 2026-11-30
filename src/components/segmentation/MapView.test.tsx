@@ -173,4 +173,20 @@ describe('MapView', () => {
       useSegmentationStore.setState({ brightness: 100 });
     }
   });
+
+  it('renders the view again for a new gamma, with the brightness, once the sliders rest', async () => {
+    useSegmentationStore.setState({ brightness: 100, gamma: 1 });
+    await renderMap();
+    vi.useFakeTimers();
+    try {
+      act(() => useSegmentationStore.setState({ gamma: 1.5 }));
+      act(() => useSegmentationStore.setState({ brightness: 0 }));
+      act(() => { vi.advanceTimersByTime(RERENDER_DELAY_MS); });
+      // The server takes at least 5% brightness
+      expect(LoadingImage.urls[LoadingImage.urls.length - 1]).toBe('/api/v1/images/coast/views/RGB?brightness=0.05&gamma=1.5');
+    } finally {
+      vi.useRealTimers();
+      useSegmentationStore.setState({ brightness: 100, gamma: 1 });
+    }
+  });
 });

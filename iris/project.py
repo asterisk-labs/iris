@@ -599,9 +599,11 @@ class Project:
         else:
             return self['images']['path'].format(id=image_id)
 
-    def render_image(self, image_id, view, brightness=1.0):
+    def render_image(self, image_id, view, brightness=1.0, gamma=1.0):
         """The view as an RGB uint8 array. brightness scales the stretch
-        window of every band, so that clipped values can come back."""
+        window of every band, so that clipped values can come back; gamma
+        then maps each stretched value v to v ** (1 / gamma), so gamma
+        above 1 lifts the shadows."""
         # Find all required variables
         bands = find_bands(view['data'])
         image = self.get_image(image_id, bands=bands)
@@ -639,6 +641,8 @@ class Project:
             return np.clip((z - low) / (high - low), 0, 1)
 
         rgb_bands = list(map(linear_scale, rgb_bands))
+        if gamma != 1:
+            rgb_bands = [band ** (1 / gamma) for band in rgb_bands]
 
         if len(rgb_bands) == 1 and not three:
             # matplotlib.colormaps raises KeyError on an unknown name where

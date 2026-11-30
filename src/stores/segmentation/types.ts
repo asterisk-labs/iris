@@ -112,10 +112,13 @@ export interface ToolSlice {
 /** CSS filters on the image views. */
 export interface FilterSlice {
   brightness: number;
+  /** Gamma of the image views; 1 as configured, above 1 lifts the shadows */
+  gamma: number;
   saturation: number;
   contrast: boolean;
   invert: boolean;
   setBrightness: (value: number) => void;
+  setGamma: (value: number) => void;
   setSaturation: (value: number) => void;
   setContrast: (enabled: boolean) => void;
   setInvert: (enabled: boolean) => void;

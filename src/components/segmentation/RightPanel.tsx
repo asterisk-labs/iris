@@ -1,6 +1,7 @@
 import React from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useSegmentationStore } from '../../stores/segmentationStore';
+import { GAMMA_MAX, GAMMA_MIN } from '../../stores/segmentation/filterSlice';
 import { useTheme } from '../../contexts/ThemeContext';
 import { Command, tooltip } from '../../segmentation/input/shortcuts';
 import { controlButtonStyle } from '../controlStyles';
@@ -177,7 +178,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ expanded, onToggle, onSelectCla
   const [classHovered, setClassHovered] = React.useState(false);
 
   const { showImage, showSatellite, toggleImage, toggleSatellite } = useSegmentationStore(useShallow(s => ({ showImage: s.showImage, showSatellite: s.showSatellite, toggleImage: s.toggleImage, toggleSatellite: s.toggleSatellite })));
-  const { showMask, toggleMask, maskType, setMaskType, brightness, saturation, contrast, invert, setBrightness, setSaturation, setContrast, setInvert, resetFilters, changeBrightness, changeSaturation, currentClass, classes } = useSegmentationStore(useShallow(s => ({ showMask: s.showMask, toggleMask: s.toggleMask, maskType: s.maskType, setMaskType: s.setMaskType, brightness: s.brightness, saturation: s.saturation, contrast: s.contrast, invert: s.invert, setBrightness: s.setBrightness, setSaturation: s.setSaturation, setContrast: s.setContrast, setInvert: s.setInvert, resetFilters: s.resetFilters, changeBrightness: s.changeBrightness, changeSaturation: s.changeSaturation, currentClass: s.currentClass, classes: s.classes })));
+  const { showMask, toggleMask, maskType, setMaskType, brightness, gamma, setGamma, saturation, contrast, invert, setBrightness, setSaturation, setContrast, setInvert, resetFilters, changeBrightness, changeSaturation, currentClass, classes } = useSegmentationStore(useShallow(s => ({ showMask: s.showMask, toggleMask: s.toggleMask, maskType: s.maskType, setMaskType: s.setMaskType, brightness: s.brightness, gamma: s.gamma, setGamma: s.setGamma, saturation: s.saturation, contrast: s.contrast, invert: s.invert, setBrightness: s.setBrightness, setSaturation: s.setSaturation, setContrast: s.setContrast, setInvert: s.setInvert, resetFilters: s.resetFilters, changeBrightness: s.changeBrightness, changeSaturation: s.changeSaturation, currentClass: s.currentClass, classes: s.classes })));
   
   // Get current class name
   const currentClassName = currentClass >= 0 && currentClass < classes.length 
@@ -407,6 +408,29 @@ const RightPanel: React.FC<RightPanelProps> = ({ expanded, onToggle, onSelectCla
                 const value = Number(target.value);
                 const percentage = (value / 800) * 100;
                 target.style.background = `linear-gradient(to right, ${theme.sliderTrackFilled} 0%, ${theme.sliderTrackFilled} ${percentage}%, ${theme.sliderTrack} ${percentage}%, ${theme.sliderTrack} 100%)`;
+              }}
+            />
+          </div>
+
+          {/* Gamma Slider */}
+          <div title="Gamma: above 1 lifts the shadows, below 1 deepens them">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+              <label style={{ fontSize: '12px', color: theme.gray600, fontWeight: '500' }}>Gamma</label>
+              <span style={{ fontSize: '11px', color: theme.gray500, fontWeight: '600' }}>{gamma.toFixed(2)}</span>
+            </div>
+            <input
+              type="range"
+              data-testid="gamma-slider"
+              aria-label="Gamma"
+              min={GAMMA_MIN}
+              max={GAMMA_MAX}
+              step="0.05"
+              value={gamma}
+              onChange={(e) => setGamma(Number(e.target.value))}
+              style={{
+                width: '100%', height: '4px', borderRadius: '2px', outline: 'none', cursor: 'pointer',
+                WebkitAppearance: 'none', appearance: 'none',
+                background: `linear-gradient(to right, ${theme.sliderTrackFilled} 0%, ${theme.sliderTrackFilled} ${((gamma - GAMMA_MIN) / (GAMMA_MAX - GAMMA_MIN)) * 100}%, ${theme.sliderTrack} ${((gamma - GAMMA_MIN) / (GAMMA_MAX - GAMMA_MIN)) * 100}%, ${theme.sliderTrack} 100%)`,
               }}
             />
           </div>

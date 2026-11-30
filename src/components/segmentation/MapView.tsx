@@ -20,6 +20,7 @@ import { brushOffset } from '../../segmentation/geometry/brush';
 import { biggerBrushSize, smallerBrushSize } from '../../stores/segmentation/toolSlice';
 import { continueStroke, endStroke, startStroke } from '../../segmentation/map/painter';
 import { watchMaskCanvas } from '../../segmentation/map/maskCanvas';
+import { applyGamma } from '../../segmentation/map/gamma';
 
 const ESRI_IMAGERY =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
@@ -43,6 +44,14 @@ const brushPolygon = (georef: Georef, [x, y]: [number, number], size: number): F
 
 /** How long the brightness slider has to rest before the view is rendered again */
 export const RERENDER_DELAY_MS = 250;
+
+/** Brightness and gamma an image was rendered with */
+interface Rendering { brightness: number; gamma: number }
+
+const currentRendering = (): Rendering => {
+  const { brightness, gamma } = useSegmentationStore.getState();
+  return { brightness, gamma };
+};
 
 /**
  * CSS filter of the image, set in the side panel. The server already
@@ -240,22 +249,36 @@ const MapView: React.FC<MapViewProps> = ({ view, imageId }) => {
     canvas.width = georef.width;
     canvas.height = georef.height;
     let image = new Image();
-    let rendered = useSegmentationStore.getState().brightness;
+    let rendered = currentRendering();
     let cancelled = false;
     let cancelReady = () => {};
     let rerender: ReturnType<typeof setTimeout> | undefined;
-    const url = (brightness: number) => {
+    const url = ({ brightness, gamma }: Rendering) => {
       const base = `${appUrls().main}api/v1/images/${encodeURIComponent(imageId)}/views/${encodeURIComponent(view.name)}`;
-      return brightness === 100 ? base : `${base}?brightness=${brightness / 100}`;
+      const query = new URLSearchParams();
+      // The server takes 5% to 2000%; the slider goes down to 0
+      if (brightness !== 100) query.set('brightness', String(Math.max(brightness, 5) / 100));
+      if (gamma !== 1) query.set('gamma', String(gamma));
+      const text = query.toString();
+      return text ? `${base}?${text}` : base;
     };
 
     const draw = () => {
       const ctx = canvas.getContext('2d');
       if (!ctx || !image.complete) return;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.filter = imageFilter(rendered);
+      ctx.filter = imageFilter(rendered.brightness);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      // Until the server's image for the new gamma arrives, approximate it
+      // on the pixels drawn (8 bits, so the shadows look coarser)
+      const exponent = rendered.gamma / useSegmentationStore.getState().gamma;
+      if (Math.abs(exponent - 1) > 1e-3) {
+        ctx.filter = 'none';
+        const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        applyGamma(pixels.data, exponent);
+        ctx.putImageData(pixels, 0, 0);
+      }
       if (mapRef.current) refreshCanvasSource(mapRef.current, 'image');
     };
 
@@ -273,15 +296,16 @@ const MapView: React.FC<MapViewProps> = ({ view, imageId }) => {
     image.onerror = () => { if (!cancelled) setStatus('error'); };
     image.src = url(rendered);
 
-    // Brightness changes show at once through the filter; once the slider
-    // rests, the server stretches the bands again, so that what the old
-    // stretch clipped can come back.
-    const fetchForBrightness = () => {
-      const wanted = useSegmentationStore.getState().brightness;
-      if (wanted === rendered) return;
+    // Brightness and gamma show at once on the pixels already here; once the
+    // sliders rest, the server renders the view again, so that what the old
+    // stretch clipped can come back and the shadows keep their precision.
+    const same = (a: Rendering, b: Rendering) => a.brightness === b.brightness && a.gamma === b.gamma;
+    const fetchForSliders = () => {
+      const wanted = currentRendering();
+      if (same(wanted, rendered)) return;
       const next = new Image();
       next.onload = () => {
-        if (cancelled || useSegmentationStore.getState().brightness !== wanted) return;
+        if (cancelled || !same(currentRendering(), wanted)) return;
         image = next;
         rendered = wanted;
         draw();
@@ -290,11 +314,11 @@ const MapView: React.FC<MapViewProps> = ({ view, imageId }) => {
     };
 
     const unsubscribe = useSegmentationStore.subscribe((s, prev) => {
-      if (s.brightness !== prev.brightness || s.saturation !== prev.saturation
+      if (s.brightness !== prev.brightness || s.gamma !== prev.gamma || s.saturation !== prev.saturation
           || s.contrast !== prev.contrast || s.invert !== prev.invert) draw();
-      if (s.brightness !== prev.brightness) {
+      if (s.brightness !== prev.brightness || s.gamma !== prev.gamma) {
         clearTimeout(rerender);
-        rerender = setTimeout(fetchForBrightness, RERENDER_DELAY_MS);
+        rerender = setTimeout(fetchForSliders, RERENDER_DELAY_MS);
       }
     });
 

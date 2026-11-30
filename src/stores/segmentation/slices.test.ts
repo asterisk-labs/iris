@@ -86,7 +86,14 @@ describe('filter slice', () => {
     expect(store().brightness).toBe(800);
     store().setContrast(true);
     store().resetFilters();
-    expect(store()).toMatchObject({ brightness: 100, saturation: 100, contrast: false, invert: false });
+    expect(store()).toMatchObject({ brightness: 100, gamma: 1, saturation: 100, contrast: false, invert: false });
+    store().setGamma(9);
+    expect(store().gamma).toBe(5);
+    store().setGamma(0.123);
+    expect(store().gamma).toBe(0.2);
+    store().setGamma(1.234);
+    expect(store().gamma).toBe(1.23);
+    store().resetFilters();
   });
 });
 

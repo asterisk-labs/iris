@@ -33,8 +33,11 @@ def image(image_id, view):
     brightness = flask.request.args.get('brightness', 1.0, type=float)
     if not 0.05 <= brightness <= 20:
         return flask.make_response('brightness must be between 0.05 and 20', 400)
+    gamma = flask.request.args.get('gamma', 1.0, type=float)
+    if not 0.1 <= gamma <= 10:
+        return flask.make_response('gamma must be between 0.1 and 10', 400)
     try:
-        image = project.render_image(image_id, project['views'][view], brightness=brightness)
+        image = project.render_image(image_id, project['views'][view], brightness=brightness, gamma=gamma)
     except ExpressionError as error:
         return flask.make_response(f"View '{view}': {error}", 400)
     return array_to_png(image)

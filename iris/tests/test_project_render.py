@@ -67,3 +67,19 @@ def test_view_route_takes_brightness(client, logged_in_user, project):
     assert client.get(f"/api/v1/images/{image_id}/views/RGB?brightness=0.5").status_code == 200
     assert client.get(f"/api/v1/images/{image_id}/views/RGB?brightness=0").status_code == 400
     assert client.get(f"/api/v1/images/{image_id}/views/RGB?brightness=nan").status_code == 400
+
+
+def test_gamma_lifts_the_shadows_and_keeps_the_ends(tmp_path):
+    p = _ramp_project(tmp_path)
+    view = {"name": "g", "data": ["$B1"], "cmap": "gray", "vmin": 0, "vmax": 199}
+    grey = lambda gamma: p.render_image("1", view, gamma=gamma)[..., 0].ravel().astype(int)  # noqa: E731
+    assert np.array_equal(grey(1.0), p.render_image("1", view)[..., 0].ravel())
+    assert grey(2.0)[0] == grey(1.0)[0] and grey(2.0)[-1] == grey(1.0)[-1]
+    assert grey(2.0)[50] > grey(1.0)[50] > grey(0.5)[50]
+
+
+def test_view_route_takes_gamma(client, logged_in_user, project):
+    image_id = project.image_ids[0]
+    assert client.get(f"/api/v1/images/{image_id}/views/RGB?gamma=2&brightness=1.5").status_code == 200
+    assert client.get(f"/api/v1/images/{image_id}/views/RGB?gamma=0").status_code == 400
+    assert client.get(f"/api/v1/images/{image_id}/views/RGB?gamma=nan").status_code == 400
