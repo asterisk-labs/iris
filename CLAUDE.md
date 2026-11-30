@@ -83,8 +83,9 @@ Things that went wrong before:
 
 ## State on 2026-11-30
 
-Open, not merged into `overhaul`: #31 (model choice in Preferences,
-server-side split and scores, PCA views), #22 (security: SameSite cookie,
-kept secret key, POST logout), and the branch `brightness-rerender` (the
-slider re-renders views on the server; no PR yet). Next on the plan is the
+Merged into `overhaul`: #31 (model choice in Preferences, server-side split
+and scores, PCA views) and #22 (security: SameSite cookie, a secret key kept
+in `<project>.iris/secret_key`, POST-only logout). Not merged: the branch
+`brightness-rerender` (the slider re-renders views on the server; no PR
+yet). Next on the plan is the
 time-series viewer, T1.2.3; the brief is `docs/agents/TIMESERIES.md`.

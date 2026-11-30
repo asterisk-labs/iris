@@ -90,7 +90,7 @@ the agreement score are per image today (`merge_masks` in
   mask to `segmentation.path`.
 - **AI.** `POST /api/v1/images/<id>/predict` takes the painted pixels of one
   image, splits them, trains LightGBM or a linear model on that image's
-  bands and returns JSON (`iris/ml/`, PR #31). Bands from other dates could
+  bands and returns JSON (`iris/ml/`). Bands from other dates could
   be added as features of the same image without changing this.
 - **Order.** `iris/ordering.py` decides "next image" per user; the image list
   in the browser follows it.
@@ -119,9 +119,8 @@ anything large.
 
 ## Suggested way of working
 
-- Start from `overhaul` once #31 is merged (it carries the PCA views and the
-  model choice); otherwise from the `t1.1.1-2-models` branch. Keep the work
-  on one draft PR.
+- Start from `overhaul` (it has the PCA views, the model choice and the
+  security fixes). Keep the work on one draft PR.
 - Build a small multi-date test project first, for example one 37UDB
   location at 6 to 10 clear dates across several years, plus AlphaEarth
   where it exists. Put new demo-building scripts in `scripts/demo_data/` and

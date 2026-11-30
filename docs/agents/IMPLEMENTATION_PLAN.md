@@ -17,8 +17,8 @@ with the PR that landed it. As of 2026-11-30:
   to T0.8 (#13 to #17), speed-ups for embedding cubes (#30), and Cesar's
   #20 to #29 (band layout warnings, georeferenced exports, guests, Hub
   projects, unlabelled pixels, the MapLibre viewer).
-- Open: #31 (T1.1.1, T1.1.2 and the PCA part of T1.1.3), #22 (security
-  fixes), branch `brightness-rerender` (no PR).
+- Also merged: #31 (T1.1.1, T1.1.2 and the PCA part of T1.1.3) and #22
+  (security fixes). Not merged: branch `brightness-rerender` (no PR).
 - Deferred by Ali: T0.9 (issue triage).
 - Next: T1.2.3, the time-series viewer; the brief is
   `docs/agents/TIMESERIES.md`.
