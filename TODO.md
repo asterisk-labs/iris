@@ -28,15 +28,15 @@
 
 - [x] Serve images to users based on which have the fewest annotators
 - [ ] Add easily configurable customisation for the questions at the end of each image ("difficulty" etc.) in project json
-- [ ] Add configurable default model preferences in project json
+- [x] Add configurable default model preferences in project json (`segmentation.ai_model`)
 - [ ] Add helper tips for each field on Preferences tab after ~1 second mouse hover
-- [ ] Add admin tab for data statistics visualisation over the whole dataset. E.g. class pie-chart, RF confusion matrix, input dimension importance, etc.
-- [ ] Add "iris export <options> PROJECT" command to save final versions of masks, and output some python-friendly (e.g. pandas) tables to look at dataset statistics
-- [ ] Add automatic config checker to spot common logic errors. Currently many typos/errors in config do not lead to a good error message.
+- [ ] Add admin tab for data statistics visualisation over the whole dataset. E.g. class pie-chart, model confusion matrix, input dimension importance, etc.
+- [ ] Statistics tables for `iris export-all` (the command itself exists): "iris export <options> PROJECT" command to save final versions of masks, and output some python-friendly (e.g. pandas) tables to look at dataset statistics
+- [x] Add automatic config checker to spot common logic errors (`iris/schema.py`). Currently many typos/errors in config do not lead to a good error message.
 
 ### Big future plans:
 
 - [ ] *CNN features*: Deep CNN feature extraction for spatial information gathering at each pixel. Feature map of CNN will be interpolated back to original resolution. User will be decide how many of the features are used with a slider in the Preferences tab, as using too many would create overfitting problems.
-- [ ] *Lasso tool*: Isolates area of image for another RF to be used on. Useful when there are two or more distinct areas in the image which the RF cannot handle simultaneously
-- [ ] *Class heirarchies*: User annotates lowest subclasses, but they all sit within superclasses. Different RFs are trained for the different parts of the class hierarchy. E.g. a user annotates multiple types of cloud (cumulus/cirrus/etc.) and multiple types of surface (water/land/etc.), then an RF segments "cloud"/"clear", and separate RFs split those into the subcategories.
+- [ ] *Lasso tool*: Isolates area of image for another model to be used on. Useful when there are two or more distinct areas in the image which one model cannot handle simultaneously
+- [ ] *Class heirarchies*: User annotates lowest subclasses, but they all sit within superclasses. Different models are trained for the different parts of the class hierarchy. E.g. a user annotates multiple types of cloud (cumulus/cirrus/etc.) and multiple types of surface (water/land/etc.), then a model segments "cloud"/"clear", and separate models split those into the subcategories.
 - [ ] *Dissimilarity index for suggested annotations*: Based loosely on [this paper](https://besjournals.onlinelibrary.wiley.com/doi/full/10.1111/2041-210X.13650). Input space searched for data that is least similar to already marked areas. This could work per pixel in a single image, or to look for the most useful image to annotate out of the set of available images.

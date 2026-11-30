@@ -11,8 +11,27 @@ reading the code, or where a design decision is still open. File references
 are to the current tree.
 
 Progress is recorded at the end of each task as a "Done" or "Status" line,
-with the PR that landed it. As of 2026-11-24, 0.2.A, 0.2.B and T0.1 to T0.8
-are merged, and 0.2.C to 0.2.G are on `part0-remaining`; T0.9 is next.
+with the PR that landed it. As of 2026-11-30:
+
+- Merged into `overhaul`: Part 0 in full (0.2.A to G, PRs #1 and #19), T0.1
+  to T0.8 (#13 to #17), speed-ups for embedding cubes (#30), and Cesar's
+  #20 to #29 (band layout warnings, georeferenced exports, guests, Hub
+  projects, unlabelled pixels, the MapLibre viewer).
+- Open: #31 (T1.1.1, T1.1.2 and the PCA part of T1.1.3), #22 (security
+  fixes), branch `brightness-rerender` (no PR).
+- Deferred by Ali: T0.9 (issue triage).
+- Next: T1.2.3, the time-series viewer; the brief is
+  `docs/agents/TIMESERIES.md`.
+
+Decisions taken during Part 0 that are not obvious from the code:
+
+- Expressions and config settings may break between versions; old projects
+  are not kept working at any cost.
+- Bing views are removed and stay off. ESA issues #47 and #59 can be closed.
+- The database columns `user.tested` and `action.type` stay unused until
+  there is a migration mechanism.
+- gt-sse-center PR #19 (an rjsf config form) was not taken; the schema is
+  `iris/schema.py`.
 
 ---
 
@@ -559,6 +578,14 @@ pluggable pixel model so a linear model on embeddings is a config switch.
   `max_train_pixels` raised by a user to 200k it is not. Keep the cap
   visible in the UI.
 
+- Done (branch `t1.1.1-2-models`). `iris/ml/models.py` has `LightGBMModel`
+  and `LinearModel` behind `get_model`, chosen with `ai_model.type`
+  (`lightgbm`, the default, or `linear`), with `linear_c` and
+  `class_weight` flat rather than nested. Each user switches in
+  Preferences > Segmentation AI, and the next prediction uses it. The
+  features stay in `iris/segmentation/training.py` (2D arrays, predicted
+  in strips since #30), not a new `features.py`.
+
 ### T1.1.2 Prediction API contract
 
 **Goal.** One JSON endpoint owned by React, with sampling and metrics
@@ -626,6 +653,15 @@ Response:
   server seed reproduces that, but results will not be bit-identical to the
   old path. Nobody should depend on it.
 
+- Done (branch `t1.1.1-2-models`), on the existing route
+  `POST /api/v1/images/<id>/predict`: the browser sends every painted pixel,
+  and the server splits them (`iris/ml/sampling.py`, numpy seed 42, so not
+  the same pixels as the old browser split), fits, and returns the mask,
+  the errors mask, the confusion matrix, per-class and overall accuracy
+  (the IRIS formula) and a description of the model. The browser's split
+  and scoring code is gone. The legacy JavaScript described below was
+  already removed by 0.2.A.
+
 ### T1.1.3 Embedding ingestion and views
 
 **Goal.** A project can add AlphaEarth or TESSERA style pixel embeddings as
@@ -669,6 +705,10 @@ a source and use them for the model and for views without RAM blowups.
 - Band identifiers are parsed as `int(s.replace("$B", "")) - 1`; a source
   whose band names are not `B<n>` (some embedding exports name channels)
   will break. Keep `B<n>` as the only supported form and say so.
+
+- Partly done (#31): `pca(...)` and band ranges such as `$AE.B1:B64` in view
+  expressions, fitted per image. Not done: `norm()`, band groups in the band
+  picker, the synthetic demo embedding and the fetch script.
 
 ### T1.1.4 Dataset creation workflow (`iris init`)
 
@@ -826,6 +866,12 @@ propose a mask for a fresh image and warm-start the per-image model.
   weight samples later. Not in the first version.
 
 ### T1.2.3 Time-series viewer and temporal mode
+
+**Status (2026-11-30).** Next, as a prototyping run with Ali. The brief,
+with the open questions (especially dense masks per date against a sparse
+log of changes), the current architecture and the data on cirrus, is
+`docs/agents/TIMESERIES.md`. The design below is the earlier sketch of the
+dense option and predates the MapLibre viewer.
 
 **Goal.** Step through dates of the same location, and optionally label
 per date.
