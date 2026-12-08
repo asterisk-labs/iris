@@ -85,6 +85,12 @@ export async function goFromToolbar(direction: 'next' | 'prev'): Promise<void> {
  * action info (difficulty, notes, complete); otherwise go straight there.
  */
 export async function goToPickedImage(imageId: string): Promise<void> {
+  // Another date of the location on screen: no need to leave the page
+  const dateIndex = store().series?.indexOf(imageId) ?? -1;
+  if (dateIndex >= 0) {
+    store().goToDate(dateIndex);
+    return;
+  }
   if (store().maskChanged) {
     await askForActionInfo(imageId);
   } else {

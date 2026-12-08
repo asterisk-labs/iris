@@ -47,6 +47,9 @@ class ImagesConfig(_Model):
     metadata: Union[StrictStr, dict[str, StrictStr], Literal[False], None] = None
     cache_mb: Optional[Annotated[Number, Field(ge=0)]] = Field(
         None, description='Budget of the image cache in megabytes; 0 disables it')
+    timeseries: Optional[StrictBool] = Field(
+        None, description='Image ids are <location>@<date>: the dates of a location are '
+        'shown and labelled together. Paths may use {location} and {date}')
 
 
 class ClassConfig(_Model):

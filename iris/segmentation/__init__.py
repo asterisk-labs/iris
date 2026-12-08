@@ -82,7 +82,13 @@ def next_image():
 @requires_auth
 def previous_image():
     _, order = user_image_order()
-    return _redirect_to(previous_in_order(order, _requested_image(order)))
+    image_id = _requested_image(order)
+    project = current_project()
+    if project.timeseries:
+        # The previous location, at its first date
+        firsts = [i for i in order if project.siblings(i)[0] == i]
+        return _redirect_to(previous_in_order(firsts, project.siblings(image_id)[0]))
+    return _redirect_to(previous_in_order(order, image_id))
 
 def get_mask_filenames(image_id, user_id=None):
     """Get final and user mask filenames"""
@@ -348,26 +354,60 @@ def image_dict_to_array(image_dict):
         [image_dict_to_array(v) for v in image_dict.values()]
     )
 
+def _image_features(project, image_id, ai_model):
+    """The per-pixel input of the model for one image: one 2D array per feature."""
+    image_dict = project.get_image(image_id, bands=ai_model['bands'])
+    # Only the masking area (per image: the configured area, or the whole
+    # image when none is configured)
+    area = project.get_mask_area(image_id)
+    mask_width, mask_height = project.get_mask_shape(image_id)
+    bands = [b[area[1]:area[3], area[0]:area[2]] for b in image_bands(image_dict)]
+
+    features = list(bands)
+    if ai_model['use_edge_filter']:
+        features.extend(sobel(band) for band in bands)
+
+    if ai_model['use_meshgrid']:
+        features.extend(
+            grid[..., 0] for grid in meshgrid_features(
+                (mask_height, mask_width), ai_model['meshgrid_cells']
+            )
+        )
+
+    if ai_model['use_superpixels']:
+        image = np.dstack(bands)
+        features.append(felzenszwalb(
+            image, scale=image.shape[0]/5, sigma=4, min_size=100
+        ))
+    return features
+
+
+def _suppress(predictions, ai_model, mask_height, mask_width):
+    """Apply the suppression filter in place, if it is on."""
+    if ai_model['suppression_threshold'] == 0:
+        return
+    other_classes = (predictions != ai_model['suppression_default_class']).astype(int)
+    other_classes = other_classes.reshape(mask_height, mask_width)
+    window_size = ai_model['suppression_filter_size']
+    window = np.ones((window_size, window_size))
+    window[window_size//2, window_size//2] = 0
+    neighbourhood_ratio = convolve(
+        other_classes, window, mode='constant', cval=0.5
+    ) / (window_size**2 - 1)
+    suppress = 100 * neighbourhood_ratio.ravel() < ai_model['suppression_threshold']
+    predictions[suppress] = ai_model['suppression_default_class']
+
+
 @requires_auth
 def predict_mask(image_id):
     project = current_project()
     config = project.get_user_config(flask.session['user_id'])
     config = config['segmentation']
-
-    print('Fit options:', config)
-
-    # How to exclude certain bands?
-    image_dict = project.get_image(image_id, bands=config['ai_model']['bands'])
-
-    # Select only the masking area (per image: the configured area, or the
-    # whole image when none is configured):
-    area = project.get_mask_area(image_id)
+    ai_model = config['ai_model']
     mask_width, mask_height = project.get_mask_shape(image_id)
-    bands = [b[area[1]:area[3], area[0]:area[2]] for b in image_bands(image_dict)]
 
     # Every pixel the user painted; the server keeps some back to test on
     data = json.loads(flask.request.data)
-    ai_model = config['ai_model']
     try:
         split = split_train_test(
             data['user_pixels'], data['user_labels'],
@@ -378,43 +418,15 @@ def predict_mask(image_id):
         return flask.make_response(str(error), 400)
 
     # One 2D array per feature; they are only stacked a strip at a time
-    features = list(bands)
-    if config['ai_model']['use_edge_filter']:
-        features.extend(sobel(band) for band in bands)
-
-    if config['ai_model']['use_meshgrid']:
-        features.extend(
-            grid[..., 0] for grid in meshgrid_features(
-                (mask_height, mask_width), config['ai_model']['meshgrid_cells']
-            )
-        )
-
-    if config['ai_model']['use_superpixels']:
-        image = np.dstack(bands)
-        features.append(felzenszwalb(
-            image, scale=image.shape[0]/5, sigma=4, min_size=100
-        ))
+    features = _image_features(project, image_id, ai_model)
 
     started = time.time()
     model.fit(feature_rows(features, split.train_pixels), split.train_labels)
     fit_seconds = time.time() - started
 
     # predict the mask for the whole image:
-    predictions = predict_in_strips(model, features)
-    predictions = predictions.astype(np.uint8)
-
-    # Apply suppression filter:
-    if config['ai_model']['suppression_threshold'] != 0:
-        other_classes = (predictions != config['ai_model']['suppression_default_class']).astype(int)
-        other_classes = other_classes.reshape(mask_height, mask_width)
-        window_size = config['ai_model']['suppression_filter_size']
-        window = np.ones((window_size, window_size))
-        window[window_size//2, window_size//2] = 0
-        neighbourhood_ratio = convolve(
-            other_classes, window, mode='constant', cval=0.5
-        ) / (window_size**2 - 1)
-        suppress = 100 * neighbourhood_ratio.ravel() < config['ai_model']['suppression_threshold']
-        predictions[suppress] = config['ai_model']['suppression_default_class']
+    predictions = predict_in_strips(model, features).astype(np.uint8)
+    _suppress(predictions, ai_model, mask_height, mask_width)
 
     errors, metrics = score(predictions, split, len(project['classes']))
     return flask.jsonify({
@@ -424,3 +436,84 @@ def predict_mask(image_id):
         'model': {**model.describe(), 'n_features': len(features), 'fit_seconds': round(fit_seconds, 3)},
     })
 
+
+@requires_auth
+def predict_series(image_id):
+    """One model for all dates of a location; every date predicted on its own.
+
+    The body is {"dates": {image_id: {"user_pixels": [...], "user_labels":
+    [...]}}}, the pixels painted on each date. Each pixel's features are its
+    date's bands plus any bands shared by all dates (an annual embedding),
+    so a pixel painted on several dates gives several training rows. Test
+    pixels are held back per class over all dates, and the answer has a mask and an errors
+    mask for every date of the location, with the scores over all of them.
+    """
+    project = current_project()
+    if not project.timeseries:
+        return flask.make_response('This project is not a time series', 400)
+    ai_model = project.get_user_config(flask.session['user_id'])['segmentation']['ai_model']
+    ids = project.siblings(image_id)
+    painted = json.loads(flask.request.data).get('dates', {})
+    unknown = set(painted) - set(ids)
+    if unknown:
+        return flask.make_response(f'Not dates of this location: {sorted(unknown)}', 400)
+    mask_width, mask_height = project.get_mask_shape(image_id)
+    n = mask_width * mask_height
+
+    # Pool the painted pixels of all dates, as indices into the stacked dates
+    offsets = {i: k * n for k, i in enumerate(ids)}
+    pixels, labels = [], []
+    for i, d in painted.items():
+        pixels.extend(offsets[i] + int(p) for p in d['user_pixels'])
+        labels.extend(d['user_labels'])
+    try:
+        split = split_train_test(
+            pixels, labels, ai_model['train_ratio'], ai_model['max_train_pixels'],
+        )
+        model = get_model(ai_model)
+    except ValueError as error:
+        return flask.make_response(str(error), 400)
+
+    # The training rows, date by date, so only one date's features are held
+    started = time.time()
+    order = np.argsort(split.train_pixels, kind='stable')
+    train_pixels = np.asarray(split.train_pixels)[order]
+    train_labels = np.asarray(split.train_labels)[order]
+    rows = []
+    for k, i in enumerate(ids):
+        lo, hi = np.searchsorted(train_pixels, [k * n, (k + 1) * n])
+        if hi > lo:
+            features = _image_features(project, i, ai_model)
+            rows.append(feature_rows(features, train_pixels[lo:hi] - k * n))
+    load_seconds = time.time() - started
+    started = time.time()
+    model.fit(np.concatenate(rows), train_labels)
+    fit_seconds = time.time() - started
+
+    started = time.time()
+    predictions = np.empty(len(ids) * n, dtype=np.uint8)
+    for k, i in enumerate(ids):
+        features = _image_features(project, i, ai_model)
+        date_prediction = predict_in_strips(model, features).astype(np.uint8)
+        _suppress(date_prediction, ai_model, mask_height, mask_width)
+        predictions[k * n:(k + 1) * n] = date_prediction
+    predict_seconds = time.time() - started
+
+    errors, metrics = score(predictions, split, len(project['classes']))
+    return flask.jsonify({
+        'ids': ids,
+        'masks': {
+            i: base64.b64encode(predictions[k * n:(k + 1) * n].tobytes()).decode()
+            for k, i in enumerate(ids)
+        },
+        'errors': {
+            i: base64.b64encode(errors[k * n:(k + 1) * n].tobytes()).decode()
+            for k, i in enumerate(ids)
+        },
+        **metrics,
+        'model': {
+            **model.describe(), 'n_features': len(features),
+            'load_seconds': round(load_seconds, 3), 'fit_seconds': round(fit_seconds, 3),
+            'predict_seconds': round(predict_seconds, 3),
+        },
+    })

@@ -867,6 +867,10 @@ propose a mask for a fresh image and warm-start the per-image model.
 
 ### T1.2.3 Time-series viewer and temporal mode
 
+**Status (2026-12-08).** A first prototype on branch `t1.2.3-timeseries`
+(dense masks per date, sweep painting, pixel series panel, one model for
+all dates); see "Prototype" in `docs/agents/TIMESERIES.md`.
+
 **Status (2026-11-30).** Next, as a prototyping run with Ali. The brief,
 with the open questions (especially dense masks per date against a sparse
 log of changes), the current architecture and the data on cirrus, is

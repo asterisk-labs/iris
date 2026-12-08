@@ -14,11 +14,11 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import type { ViewConfig } from '../../stores/segmentationStore';
 import { useSegmentationStore } from '../../stores/segmentationStore';
 import { useTheme } from '../../contexts/ThemeContext';
-import { appUrls } from '../../services/http';
 import { Georef, areaCorners, cornersBounds, lngLatToPixel, pixelToLngLat } from '../../segmentation/geometry/georef';
 import { brushOffset } from '../../segmentation/geometry/brush';
 import { biggerBrushSize, smallerBrushSize } from '../../stores/segmentation/toolSlice';
-import { continueStroke, endStroke, startStroke } from '../../segmentation/map/painter';
+import { continueStroke, endStroke, startStroke, stepTime, strokeActive } from '../../segmentation/map/painter';
+import { cachedView, getView } from '../../segmentation/map/viewCache';
 import { watchMaskCanvas } from '../../segmentation/map/maskCanvas';
 
 const ESRI_IMAGERY =
@@ -41,9 +41,10 @@ const brushPolygon = (georef: Georef, [x, y]: [number, number], size: number): F
   return { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...ring, ring[0]]] } };
 };
 
-/** CSS filter of the image, set in the side panel */
+/** CSS filter of the image, set in the side panel; 'none' skips the slow filtered draw */
 const imageFilter = () => {
   const { brightness, saturation, contrast, invert } = useSegmentationStore.getState();
+  if (brightness === 100 && saturation === 100 && !contrast && !invert) return 'none';
   return [
     invert ? 'invert(1)' : '',
     `brightness(${brightness}%)`,
@@ -90,7 +91,8 @@ const MapView: React.FC<MapViewProps> = ({ view, imageId }) => {
   /** Callbacks waiting for the style and our layers */
   const pendingRef = useRef<Set<(map: MapLibreMap) => void> | null>(new Set());
   const { theme } = useTheme();
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  /** stale: the previous date is on screen while this one loads */
+  const [status, setStatus] = useState<'loading' | 'stale' | 'ready' | 'error'>('loading');
 
   const corners = useSegmentationStore((s) => s.imageCorners);
   const size = useSegmentationStore((s) => s.imageDimensions);
@@ -226,39 +228,49 @@ const MapView: React.FC<MapViewProps> = ({ view, imageId }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [georef, maskArea, viewCount]);
 
-  // The image of the view, rendered by the server, with the filters of the side panel
+  // The canvas of the image, put on the map once something is drawn on it.
+  // Every date of a time series is drawn on the same canvas, so stepping
+  // through the dates does not rebuild the map.
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const bitmapRef = useRef<ImageBitmap | null>(null);
+  const drawRef = useRef<() => void>(() => {});
   useEffect(() => {
     if (!georef) return undefined;
     const canvas = document.createElement('canvas');
     canvas.width = georef.width;
     canvas.height = georef.height;
-    const image = new Image();
-    let cancelled = false;
+    canvasRef.current = canvas;
+    bitmapRef.current = null;
     let cancelReady = () => {};
 
+    // The view with the filters of the side panel
     const draw = () => {
       const ctx = canvas.getContext('2d');
-      if (!ctx || !image.complete) return;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.filter = imageFilter();
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-      if (mapRef.current) refreshCanvasSource(mapRef.current, 'image');
-    };
-
-    setStatus('loading');
-    image.onload = () => {
-      if (cancelled) return;
-      draw();
-      setStatus('ready');
-      cancelReady = whenReady((map) => {
-        if (!map.getSource('image')) {
-          addCanvasSource(map, 'image', canvas, georef.corners, useSegmentationStore.getState().showImage);
+      const bitmap = bitmapRef.current;
+      if (!bitmap) return;
+      if (ctx) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.filter = imageFilter();
+        ctx.imageSmoothingEnabled = false;
+        try {
+          ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        } catch {
+          return; // dropped from the cache meanwhile; the next date redraws
         }
-      });
+      }
+      const map = mapRef.current;
+      if (map?.getSource('image')) {
+        refreshCanvasSource(map, 'image');
+      } else {
+        cancelReady();
+        cancelReady = whenReady((m) => {
+          if (!m.getSource('image')) {
+            addCanvasSource(m, 'image', canvas, georef.corners, useSegmentationStore.getState().showImage);
+          }
+        });
+      }
     };
-    image.onerror = () => { if (!cancelled) setStatus('error'); };
-    image.src = `${appUrls().main}api/v1/images/${encodeURIComponent(imageId)}/views/${encodeURIComponent(view.name)}`;
+    drawRef.current = draw;
 
     const unsubscribe = useSegmentationStore.subscribe((s, prev) => {
       if (s.brightness !== prev.brightness || s.saturation !== prev.saturation
@@ -266,14 +278,37 @@ const MapView: React.FC<MapViewProps> = ({ view, imageId }) => {
     });
 
     return () => {
-      cancelled = true;
       unsubscribe();
       cancelReady();
+      drawRef.current = () => {};
+      canvasRef.current = null;
       const map = mapRef.current;
       if (map?.getLayer('image')) map.removeLayer('image');
       if (map?.getSource('image')) map.removeSource('image');
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [georef, view.name]);
+
+  // The view of the image on screen: at once from the cache, or when it
+  // arrives. Until then the previous date stays on screen.
+  useEffect(() => {
+    if (!georef) return undefined;
+    let cancelled = false;
+    const show = (bitmap: ImageBitmap) => {
+      bitmapRef.current = bitmap;
+      drawRef.current();
+      setStatus('ready');
+    };
+    const cached = cachedView(imageId, view.name);
+    if (cached) {
+      show(cached);
+      return undefined;
+    }
+    setStatus(bitmapRef.current ? 'stale' : 'loading');
+    getView(imageId, view.name)
+      .then((bitmap) => { if (!cancelled) show(bitmap); })
+      .catch(() => { if (!cancelled) setStatus('error'); });
+    return () => { cancelled = true; };
   }, [georef, imageId, view.name]);
 
   // The mask, over the mask area
@@ -384,8 +419,33 @@ const MapView: React.FC<MapViewProps> = ({ view, imageId }) => {
     const onMouseUp = () => { panFrom = null; };
     const onContextMenu = (e: MouseEvent) => e.preventDefault();
 
+    // In a time series, Alt and the wheel step through the dates, and so
+    // does the wheel alone while a stroke is held. One step per notch, or
+    // per 80 px of a touchpad's scrolling.
+    let timeScroll = 0;
+    const stepThroughTime = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const pixels = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * 800 : e.deltaY;
+      // A notch of a mouse wheel is one date, however far it says it went
+      if (Math.abs(pixels) >= 80) {
+        timeScroll = 0;
+        stepTime(Math.sign(pixels));
+        return;
+      }
+      timeScroll += pixels;
+      if (Math.abs(timeScroll) >= 80) {
+        stepTime(Math.sign(timeScroll));
+        timeScroll = 0;
+      }
+    };
+
     // Shift and the wheel resize the brush instead of zooming
     const onWheel = (e: WheelEvent) => {
+      if (useSegmentationStore.getState().series && (e.altKey || strokeActive())) {
+        stepThroughTime(e);
+        return;
+      }
       if (!e.shiftKey) return;
       e.preventDefault();
       e.stopPropagation();
@@ -416,10 +476,27 @@ const MapView: React.FC<MapViewProps> = ({ view, imageId }) => {
   const message = !corners
     ? 'This image has no coordinates. IRIS needs georeferenced COGs.'
     : status === 'error' ? `Could not load the view ${view.name}` : status === 'loading' ? 'Loading...' : null;
+  const date = useSegmentationStore((s) => (s.series ? s.seriesDates[s.timeIndex] : null));
 
   return (
     <div ref={wrapperRef} className="map-view" style={{ position: 'absolute', inset: 0 }}>
       <div ref={containerRef} style={{ position: 'absolute', inset: 0 }} />
+      {date && (
+        <div className="map-view-date" style={{
+          position: 'absolute',
+          left: 8,
+          bottom: 22,
+          padding: '2px 7px',
+          borderRadius: 4,
+          fontSize: 12,
+          fontVariantNumeric: 'tabular-nums',
+          color: '#fff',
+          background: status === 'stale' ? 'rgba(120, 90, 0, 0.75)' : 'rgba(0, 0, 0, 0.55)',
+          pointerEvents: 'none',
+        }}>
+          {date}{status === 'stale' ? ' (loading)' : ''}
+        </div>
+      )}
       {message && (
         <div style={{
           position: 'absolute',

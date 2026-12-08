@@ -132,3 +132,70 @@ anything large.
 - New project config keys go through `iris/schema.py` and `docs/config.md`.
   The plan's feature flags (T1.3.4) do not exist yet; a `timeseries` key
   that is off by default would keep old projects unchanged.
+
+## Prototype, 2026-12-08 (branch `t1.2.3-timeseries`)
+
+The first working version takes the dense option: every date is its own
+image with its own mask, so saving, merging, scores and export are
+unchanged. Ali asked for a sweep mode for painting across dates, a panel
+with each pixel's values over time, and an annual AlphaEarth embedding used
+alongside each Sentinel-2 date.
+
+**Data model.** `images.timeseries: true` makes every id
+`<location>@<date>`. Paths may use `{location}` and `{date}` as well as
+`{id}`; a source without `{id}` or `{date}` (the annual embedding,
+`images/ae/{location}.tif`) is shared by all dates of a location, and the
+image cache is keyed on the file, so it is read once rather than once a
+date. `Project.siblings(id)` gives the dates of a location, the order a
+user sees shuffles locations but keeps the dates of one together, and
+next/previous go to the next or previous location.
+
+**Labelling page.** All masks of the location are loaded when it is
+opened, each in its own `MaskDocument` with its own undo history
+(`src/stores/segmentation/timeSlice.ts`); going to another date swaps
+which document the page edits, so it takes no request. Alt and the wheel,
+PgUp/PgDn, the timeline under the views, or Home/End change the date. A
+brush stroke held down whilst scrolling is carried onto every date it
+reaches; on release it is painted on every date from the one it started on
+to the one on screen, and dates it passed beyond that are put back
+(`src/segmentation/map/painter.ts`). Save saves every date with changes.
+
+**Speed.** Views are fetched, decoded into ImageBitmaps and kept in the
+browser, nearest dates first (`src/segmentation/map/viewCache.ts`), and
+each map draws them onto one canvas rather than rebuilding its image
+source. Measured under xvfb with software WebGL, one step takes about 60 ms
+with one view and 115 ms with three, almost all of it in WebGL; with a GPU
+it should be much less, which has not been checked yet. Colouring a
+1024 × 1024 mask went from 49 ms to 23 ms with a lookup table.
+
+**Pixel series panel** (Y, or the button on the timeline). It follows the
+pixel under the mouse and can be pinned. It shows reflectance of B2, B3,
+B4, B8 and B11, NDVI and NDSI over the dates when the per-date source has
+12 or 13 bands (assumed to be Sentinel-2 in band order), the class on each
+date at that pixel, and the 64 embedding values. The first pixel of a
+location takes 0.3 s on the server, as every band of every date is loaded
+into the image cache; later pixels take about 2 ms.
+
+**AI.** In a time-series project the AI button calls
+`POST /images/<id>/predict-series`: one model is trained on the pixels
+painted on any date, each with that date's bands plus the embedding, and
+every date is predicted on its own. Test pixels are held back per class
+over all dates, so the score mixes dates.
+
+**Test project.** `/home/ali/projects/iris/ts-landcover`, built by
+`scripts/demo_data/ts_01_build.py` and `ts_02_write_config.py`: three
+locations near Moscow (tiles 37UCB, 37UDB, 37VCC) with 10, 14 and 15
+Sentinel-2 dates of 2019 or 2020 and the AlphaEarth chip of the same year,
+port 5070, classes that change through the year (crop, bare field, snow,
+cloud, shadow). `cypress/e2e/timeseries.cy.js` runs against a copy of it
+with `CYPRESS_TIMESERIES=1`.
+
+**Not done, and known limitations.**
+Undo works per date: undoing a sweep means undoing on each date it
+painted. Memory grows with dates: each date keeps up to 15 undo steps of
+two full masks, and three views of 15 dates at 1024 × 1024 are 180 MB of
+decoded images. Nothing ties the labels of a pixel together over time, so
+"propagate until the next change" or a change log would be new work, as
+would a model that uses neighbouring dates as features. The NDVI and NDSI
+in the panel assume Sentinel-2 band order rather than reading it from the
+config. The image list in the top bar lists every date of every location.

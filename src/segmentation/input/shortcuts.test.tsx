@@ -149,7 +149,7 @@ describe('useKeyboardShortcuts', () => {
     const space = new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true, cancelable: true });
     window.dispatchEvent(space);
     expect(space.defaultPrevented).toBe(true);
-    const other = new KeyboardEvent('keydown', { code: 'KeyY', key: 'y', bubbles: true, cancelable: true });
+    const other = new KeyboardEvent('keydown', { code: 'F7', key: 'F7', bubbles: true, cancelable: true });
     window.dispatchEvent(other);
     expect(other.defaultPrevented).toBe(false);
   });

@@ -51,13 +51,9 @@ const { FakeMap } = vi.hoisted(() => {
 
 vi.mock('maplibre-gl', () => ({ Map: FakeMap }));
 
-/** Images load at once */
-class LoadingImage {
-  onload: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  complete = true;
-  set src(_url: string) { setTimeout(() => this.onload?.()); }
-}
+/** Views are fetched and decoded at once (see viewCache) */
+const fetchView = () => Promise.resolve({ ok: true, blob: () => Promise.resolve(new Blob()) });
+const decodeView = () => Promise.resolve({ width: 100, height: 100, close: () => {} });
 
 const corners: Corners = [[8, 46], [8.1, 46], [8.1, 45.9], [8, 45.9]];
 const view = { name: 'RGB', type: 'image' as const, description: '' };
@@ -65,7 +61,8 @@ const view = { name: 'RGB', type: 'image' as const, description: '' };
 describe('MapView', () => {
   beforeEach(() => {
     FakeMap.instances = [];
-    vi.stubGlobal('Image', LoadingImage);
+    vi.stubGlobal('fetch', vi.fn(fetchView));
+    vi.stubGlobal('createImageBitmap', vi.fn(decodeView));
     useSegmentationStore.setState({
       maskDocument: null, maskHistory: new MaskHistory(), canUndo: false, canRedo: false,
       currentTool: 'draw', toolSize: 1, currentClass: 1, showSatellite: true, showImage: true, showMask: true,

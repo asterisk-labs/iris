@@ -6,6 +6,7 @@
 import { useSegmentationStore } from '../../stores/segmentationStore';
 import { saveThenGo } from '../navigation';
 import { biggerBrushSize, smallerBrushSize } from '../../stores/segmentation/toolSlice';
+import { stepTime } from '../map/painter';
 
 export interface Shortcut {
   /** Key label as shown to users. */
@@ -74,6 +75,12 @@ export const SHORTCUTS = [
       store().showNotice(`Group: ${views().currentGroup}`);
     },
   },
+  // Time series
+  { key: 'PgUp', command: 'prev_date', description: 'Previous date of a time series (or Alt + wheel)', codes: ['PageUp'], run: () => stepTime(-1) },
+  { key: 'PgDn', command: 'next_date', description: 'Next date of a time series (or Alt + wheel)', codes: ['PageDown'], run: () => stepTime(1) },
+  { key: 'Home', command: 'first_date', description: 'First date of a time series', codes: ['Home'], run: () => store().goToDate(0) },
+  { key: 'End', command: 'last_date', description: 'Last date of a time series', codes: ['End'], run: () => store().goToDate((store().series?.length ?? 1) - 1) },
+  { key: 'Y', command: 'series_info', description: 'Show the values of a pixel on every date of a time series', codes: ['KeyY'], run: () => { if (store().series) store().toggleSeriesInfo(); } },
   // Controls of the page, run by the components that own them
   { key: 'K', command: 'class_dialog', description: 'Open the list of classes', codes: ['KeyK'] },
   { key: 'O', command: 'export_geotiff', description: 'Export the image and mask as GeoTIFF', codes: ['KeyO'] },

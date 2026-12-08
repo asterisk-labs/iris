@@ -19,9 +19,15 @@ def next_image_id(user, order, image_id):
     order with the fewest annotations, so it depends on what has been saved
     so far and is worked out when the user navigates.
     """
-    if not current_project()['segmentation']['prioritise_unmarked_images']:
+    project = current_project()
+    # In a time series "next" is the next location, given by its first date
+    first = project.siblings if project.timeseries else (lambda i: [i])
+    if project.timeseries:
+        order = [i for i in order if first(i)[0] == i]
+        image_id = first(image_id)[0]
+    if not project['segmentation']['prioritise_unmarked_images']:
         return next_in_order(order, image_id)
-    annotations = [(a.image_id, a.user_id) for a in Action.query.all()]
+    annotations = [(first(a.image_id)[0], a.user_id) for a in Action.query.all()]
     return least_annotated_next(
         order, image_id, annotation_counts(annotations, user.id)
     )

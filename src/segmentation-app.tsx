@@ -10,6 +10,8 @@ import SegmentationModals from './components/segmentation/SegmentationModals';
 import ViewerComparison from './components/segmentation/ViewerComparison';
 import ImageChatPanel from './components/segmentation/ImageChatPanel';
 import PageFeedback from './components/segmentation/PageFeedback';
+import TimeStrip, { TIME_STRIP_HEIGHT } from './components/segmentation/TimeStrip';
+import SeriesInfoPanel from './components/segmentation/SeriesInfoPanel';
 import { saveMaskOnUnload } from './services/masks';
 import ActionInfoModal from './components/segmentation/ActionInfoModal';
 import { useKeyboardShortcuts, useShortcutAction } from './hooks/useKeyboardShortcuts';
@@ -38,6 +40,7 @@ const SegmentationApp: React.FC = () => {
   // Chat configuration from project config
   const config = useSegmentationStore((state) => state.config);
   const chatEnabled = config?.chat?.enabled || false;
+  const timeseries = useSegmentationStore((state) => state.series !== null);
   const githubRepo = config?.chat?.github_repo || '';
   const utterancesTheme = config?.chat?.utterances_theme || 'github-light';
 
@@ -65,8 +68,13 @@ const SegmentationApp: React.FC = () => {
   // Save unsaved changes when the page is closed or navigated away from
   useEffect(() => {
     const onPageHide = () => {
-      const { maskChanged, maskDocument, currentImageId } = useSegmentationStore.getState();
-      if (maskChanged && maskDocument && currentImageId) {
+      const { maskChanged, maskDocument, currentImageId, series, seriesDocs, dirtyDates } = useSegmentationStore.getState();
+      if (series) {
+        // Every date of the time series with unsaved changes
+        const ids = new Set(dirtyDates);
+        if (maskChanged && currentImageId) ids.add(currentImageId);
+        ids.forEach((id) => saveMaskOnUnload(id, seriesDocs[id].final, seriesDocs[id].user));
+      } else if (maskChanged && maskDocument && currentImageId) {
         saveMaskOnUnload(currentImageId, maskDocument.final, maskDocument.user);
       }
     };
@@ -214,13 +222,17 @@ const SegmentationApp: React.FC = () => {
           left: `${sidebarWidth(leftExpanded)}px`,
           right: `${sidebarWidth(rightExpanded)}px`,
           top: '50px',
-          bottom: '60px',
+          bottom: `${60 + (timeseries ? TIME_STRIP_HEIGHT : 0)}px`,
           overflow: 'auto',
           backgroundColor: '#f5f5f5',
         }}
       >
         <ViewerComparison />
       </div>
+
+      {/* Dates of a time series, and the values of a pixel on each */}
+      {timeseries && <TimeStrip left={sidebarWidth(leftExpanded)} right={sidebarWidth(rightExpanded)} />}
+      <SeriesInfoPanel />
 
       {/* Right Panel */}
       <RightPanel

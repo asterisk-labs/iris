@@ -81,10 +81,10 @@ Things that went wrong before:
   under different host names (`localhost` and `127.0.0.1`) to stay logged
   into both.
 
-## State on 2026-11-30
+## State on 2026-12-08
 
-Open, not merged into `overhaul`: #31 (model choice in Preferences,
-server-side split and scores, PCA views), #22 (security: SameSite cookie,
-kept secret key, POST logout), and the branch `brightness-rerender` (the
-slider re-renders views on the server; no PR yet). Next on the plan is the
-time-series viewer, T1.2.3; the brief is `docs/agents/TIMESERIES.md`.
+Merged into `overhaul`: #31 (model choice, server-side split and scores, PCA
+views). Open: #22 (security) and #32 (brightness re-rendered on the server),
+both drafts waiting on Ali. The time-series prototype (T1.2.3) is on
+`t1.2.3-timeseries`; what it does and what it leaves out is under
+"Prototype" in `docs/agents/TIMESERIES.md`.

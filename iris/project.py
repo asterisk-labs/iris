@@ -27,6 +27,23 @@ from iris.utils import merge_deep_dicts
 # RGB(A) images never warn
 MAX_BANDS_ANY_LAYOUT = 4
 
+# Separates the location from the date in the image ids of a time series,
+# e.g. "55.38N_38.65E@2020-06-14"
+TIME_SEPARATOR = '@'
+
+
+def split_image_id(image_id):
+    """(location, date) of a time-series image id; (image_id, '') without a date."""
+    location, _, date = image_id.partition(TIME_SEPARATOR)
+    return location, date
+
+
+def format_path(template, image_id):
+    """The path of one image: {id} is the whole id, {location} and {date} its parts."""
+    location, date = split_image_id(image_id)
+    return template.format(id=image_id, location=location, date=date)
+
+
 FIX_GEOTIFF = ('gdal_translate -co TILED=YES -co INTERLEAVE=BAND '
                '-co COMPRESS=ZSTD in.tif out.tif')
 
@@ -72,6 +89,8 @@ class Project:
         # Sorted once at load and never reordered; per-user orders are
         # computed from it by iris.ordering.
         self.image_ids = None
+        # Dates of each location of a time series, see _init_paths_and_files
+        self._siblings = {}
         self.file = None
         self.debug = False
         # images.shape as written in the config file (None when derived)
@@ -285,6 +304,32 @@ class Project:
                 f'[ERROR] Could not extract id\nfrom path"{image_paths}"\nwith regex "{regex_images}"!'
             ) from err
 
+        # A time series: ids are <location>@<date>, and the dates of one
+        # location are its siblings, in date order.
+        self._siblings = {}
+        if self.timeseries:
+            undated = [i for i in self.image_ids if TIME_SEPARATOR not in i]
+            if undated:
+                raise Exception(
+                    f"[CONFIG] images.timeseries is on, so every image id must be "
+                    f"<location>{TIME_SEPARATOR}<date>; '{undated[0]}' has no "
+                    f"'{TIME_SEPARATOR}'."
+                )
+            for image_id in self.image_ids:
+                self._siblings.setdefault(split_image_id(image_id)[0], []).append(image_id)
+
+    @property
+    def timeseries(self):
+        return bool(self.config['images'].get('timeseries'))
+
+    def locations(self):
+        """The locations of a time series, sorted."""
+        return sorted(self._siblings)
+
+    def siblings(self, image_id):
+        """The ids of all dates of the image's location in date order, or [image_id]."""
+        return self._siblings.get(split_image_id(image_id)[0], [image_id])
+
 
     def make_absolute(self, path):
         """Make path absolute relatively from project path"""
@@ -464,7 +509,17 @@ class Project:
         return self._corners_cache[image_id]
 
     def image_order(self, seed):
-        """The image ids in the order a user with this seed sees them."""
+        """The image ids in the order a user with this seed sees them.
+
+        In a time series the locations are shuffled and the dates of each
+        stay together, in date order.
+        """
+        if self.timeseries:
+            return [
+                image_id
+                for location in seeded_order(self.locations(), seed)
+                for image_id in self._siblings[location]
+            ]
         return seeded_order(self.image_ids, seed)
 
     def get_start_image_id(self, seed=0):
@@ -519,12 +574,13 @@ class Project:
     def _load_image_cached(self, image_id, source, filename, bands):
         """load_image through the image cache.
 
-        Keyed on the image, the source file id, the exact band selection
-        and the file's mtime, so a rewritten file is read again. The
+        Keyed on the file, the exact band selection and the file's mtime,
+        so a rewritten file is read again, and a file that several images
+        share (the embedding of a year in a time series) is read once. The
         returned arrays are shared and read-only; copy before writing.
         """
         key = (
-            image_id, source,
+            filename,
             None if bands is None else tuple(bands),
             getmtime(filename),
         )
@@ -561,13 +617,13 @@ class Project:
                         continue
 
                 image = self._load_image_cached(
-                    image_id, file_id, filename.format(id=image_id),
+                    image_id, file_id, format_path(filename, image_id),
                     file_bands
                 )
                 data[file_id] = image
         else:
             data = self._load_image_cached(
-                image_id, None, self['images']['path'].format(id=image_id),
+                image_id, None, format_path(self['images']['path'], image_id),
                 bands
             )
             data = {
@@ -593,11 +649,11 @@ class Project:
     def get_image_path(self, image_id):
         if isinstance(self['images']['path'], dict):
             return {
-                k: v.format(id=image_id)
+                k: format_path(v, image_id)
                 for k, v in self['images']['path'].items()
             }
         else:
-            return self['images']['path'].format(id=image_id)
+            return format_path(self['images']['path'], image_id)
 
     def render_image(self, image_id, view):
         # Find all required variables
@@ -653,12 +709,61 @@ class Project:
         rgb_bands = np.dstack(rgb_bands)
         return (255*rgb_bands).astype('uint8')
 
+    def pixel_series(self, image_id, x, y):
+        """Every band of every source at one pixel, for each date of the image's location.
+
+        Returns {"ids": [...], "dates": [...], "sources": {source: {"per_date":
+        bool, "values": ...}}}. A source whose path depends on the date gives
+        one list of band values per date; one shared by all dates (no {id}
+        or {date} in its path) gives a single list.
+
+        With the image cache on, every band of each file is loaded into it
+        once (the first pixel of a location takes a second or two) and later
+        pixels are read from memory. With the cache off only 1 x 1 windows
+        are read, which takes some 10 ms a file.
+        """
+        ids = self.siblings(image_id)
+        paths = self['images']['path']
+        if not isinstance(paths, dict):
+            paths = {'pictures': paths}
+        sources = {}
+        for source, template in paths.items():
+            per_date = '{id}' in template or '{date}' in template
+            some = ids if per_date else ids[:1]
+            if self._image_cache.max_bytes > 0:
+                values = [
+                    [float(band[y, x]) for band in
+                     self._load_image_cached(i, source, format_path(template, i), None).values()]
+                    for i in some
+                ]
+            else:
+                values = [self._read_pixel(format_path(template, i), x, y) for i in some]
+            sources[source] = {
+                'per_date': per_date,
+                'values': values if per_date else values[0],
+            }
+        return {
+            'ids': ids,
+            'dates': [split_image_id(i)[1] for i in ids],
+            'sources': sources,
+        }
+
+    def _read_pixel(self, filename, x, y):
+        """All bands of one file at pixel (x, y), as floats."""
+        lower = filename.lower()
+        if lower.endswith(('.tif', '.tiff', '.vrt')):
+            with rio.open(filename) as file:
+                window = rio.windows.Window(x, y, 1, 1)
+                return [float(v) for v in file.read(window=window)[:, 0, 0]]
+        image = self.load_image(filename)
+        return [float(band[y, x]) for band in image.values()]
+
     def get_metadata(self, image_id):
         filename = self['images'].get('metadata', False)
         if not filename:
             return {}
 
-        filename = filename.format(id=image_id)
+        filename = format_path(filename, image_id)
 
         with open(filename) as stream:
             if filename.endswith('json'):
@@ -675,7 +780,7 @@ class Project:
         if not filename:
             return None
 
-        return imread(filename.format(id=image_id))
+        return imread(format_path(filename, image_id))
 
     def get_user_config(self, user_id):
         filename = join(self['path'], 'user_config', f'{user_id}.json')
