@@ -8,8 +8,9 @@
  * In a time series a stroke can sweep through the dates: stepping to
  * another date while the button is held (stepTime) carries the stroke so
  * far onto it, and on release the whole stroke is painted on every date
- * from the one it started on to the one on screen, inclusive. Dates the
- * stroke passed beyond that range are put back as they were.
+ * from the one it started on to the one on screen, inclusive. Stepping back
+ * towards the start retracts the sweep: the date left behind is put back as
+ * it was straight away, so overshooting by a date or two costs nothing.
  */
 
 import { useSegmentationStore } from '../../stores/segmentationStore';
@@ -26,6 +27,8 @@ let strokePixels = new Set<number>();
 /** Date the stroke started on, and how each date it reached looked before */
 let sweepFrom = -1;
 let before = new Map<string, MaskSnapshot>();
+/** Dates that had unsaved changes before the stroke reached them */
+let wasDirty = new Set<string>();
 
 const store = () => useSegmentationStore.getState();
 const strokeClass = () => (store().currentTool === 'eraser' ? null : store().currentClass);
@@ -56,6 +59,7 @@ export function startStroke(pixel: Pixel): void {
   changed = false;
   strokePixels = new Set();
   before = new Map();
+  wasDirty = new Set(s.dirtyDates);
   sweepFrom = s.series ? s.timeIndex : -1;
   if (s.series && s.maskDocument && s.currentImageId) before.set(s.currentImageId, s.maskDocument.snapshot());
   stamp(pixel);
@@ -69,9 +73,24 @@ export function strokeActive(): boolean {
   return active;
 }
 
+/** Put a date the sweep has retracted from back as it was before the stroke */
+function retract(id: string): void {
+  const s = store();
+  const old = before.get(id);
+  const doc = s.seriesDocs[id];
+  if (!old || !doc) return;
+  doc.replace(old.final, old.user);
+  before.delete(id);
+  if (!wasDirty.has(id)) {
+    useSegmentationStore.setState({ dirtyDates: s.dirtyDates.filter((x) => x !== id) });
+  }
+  s.bumpSeries();
+}
+
 /**
  * Go `delta` dates on, one at a time; during a stroke, carry it onto each
- * date reached and show the range it now covers.
+ * date reached, retract it from a date left on the way back towards the
+ * start, and show the range it now covers.
  */
 export function stepTime(delta: number): void {
   const s = store();
@@ -80,8 +99,12 @@ export function stepTime(delta: number): void {
   for (let n = 0; n < Math.abs(delta); n++) {
     const target = store().timeIndex + step;
     if (target < 0 || target >= s.series.length) break;
+    const left = store().currentImageId;
+    const leftIndex = store().timeIndex;
     store().goToDate(target);
     if (!active) continue;
+    const backwards = Math.abs(target - sweepFrom) < Math.abs(leftIndex - sweepFrom);
+    if (backwards && left) retract(left);
     const { maskDocument: doc, currentImageId } = store();
     if (!doc || !currentImageId) continue;
     if (!before.has(currentImageId)) before.set(currentImageId, doc.snapshot());

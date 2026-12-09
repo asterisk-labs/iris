@@ -157,8 +157,10 @@ which document the page edits, so it takes no request. Alt and the wheel,
 PgUp/PgDn, the timeline under the views, or Home/End change the date. A
 brush stroke held down whilst scrolling is carried onto every date it
 reaches; on release it is painted on every date from the one it started on
-to the one on screen, and dates it passed beyond that are put back
-(`src/segmentation/map/painter.ts`). Save saves every date with changes.
+to the one on screen. Scrolling back towards the start retracts the sweep
+as it goes, putting each date it leaves back as it was before the stroke
+(including whether it had unsaved changes), so an overshoot can be undone
+before releasing (`src/segmentation/map/painter.ts`). Save saves every date with changes.
 
 **Speed.** Views are fetched, decoded into ImageBitmaps and kept in the
 browser, nearest dates first (`src/segmentation/map/viewCache.ts`), and

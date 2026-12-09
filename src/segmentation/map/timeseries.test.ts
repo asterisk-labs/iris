@@ -82,6 +82,38 @@ describe('dates of a time series', () => {
     expect([0, 1, 2, 3, 4].map(painted)).toEqual([1, 1, 0, 0, 0]);
   });
 
+  it('retracts from a date as soon as the sweep steps back off it', () => {
+    store().goToDate(1);
+    startStroke([2, 2]);
+    stepTime(2);
+    expect([0, 1, 2, 3, 4].map(painted)).toEqual([0, 1, 1, 1, 0]);
+    stepTime(-1);
+    // Still holding the button: date 3 is already back as it was
+    expect([0, 1, 2, 3, 4].map(painted)).toEqual([0, 1, 1, 0, 0]);
+    expect(store().dirtyDates).not.toContain(ids[3]);
+    expect(store().sweep).toEqual({ from: 1, to: 2 });
+    // Back past the start, the other way
+    stepTime(-2);
+    expect([0, 1, 2, 3, 4].map(painted)).toEqual([1, 1, 0, 0, 0]);
+    expect(store().sweep).toEqual({ from: 1, to: 0 });
+    endStroke();
+    expect([0, 1, 2, 3, 4].map(painted)).toEqual([1, 1, 0, 0, 0]);
+    expect(store().dirtyDates.sort()).toEqual([ids[0], ids[1]]);
+  });
+
+  it('keeps unsaved changes a retracted date already had', () => {
+    store().goToDate(1);
+    startStroke([5, 5]);
+    endStroke();
+    store().goToDate(0);
+    startStroke([2, 2]);
+    stepTime(1);
+    stepTime(-1);
+    endStroke();
+    expect(painted(1)).toBe(1);
+    expect(store().dirtyDates).toContain(ids[1]);
+  });
+
   it('erases across dates as well', () => {
     for (const id of ids) store().seriesDocs[id].paint([0, 1, 2], 1);
     store().setCurrentTool('eraser');
