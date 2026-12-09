@@ -33,6 +33,16 @@ crops with 13 bands resampled to 10 m.
    sheet.
 3. `s2_cloud_03_build.py`: the images and the project file.
 
+**Time series** (`/home/ali/projects/iris/ts-landcover`): three
+locations, each with one AlphaEarth chip and 10 to 15 Sentinel-2 dates of
+the same year, as separate files per date (`images/s2/<location>@<date>.tif`)
+and one embedding per location (`images/ae/<location>.tif`).
+
+1. `ts_01_build.py`: screens every scene of the chip's tile and year at
+   160 m, keeps the clearest per 20-day bin, and writes the files and
+   thumbnails. It needs pandas, as script 1 above does.
+2. `ts_02_write_config.py`: the project file.
+
 Run them pinned to a few cores (`taskset -c 48-63`) with
 `GDAL_NUM_THREADS=1`. The first script needs pandas and pyarrow, which IRIS
 does not install:

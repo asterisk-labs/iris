@@ -49,6 +49,8 @@ export interface ImagesConfig {
   metadata?: string | Record<string, string> | false | null;
   /** Budget of the image cache in megabytes; 0 disables it */
   cache_mb?: number | null;
+  /** Image ids are <location>@<date>: the dates of a location are shown and labelled together. Paths may use {location} and {date} */
+  timeseries?: boolean | null;
 }
 
 export interface SegmentationConfig {

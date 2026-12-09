@@ -3,6 +3,11 @@
  *
  * Only the pixels that changed are drawn again, once per animation frame,
  * and then the maps are told to show the canvas again.
+ *
+ * In a time series the document changes with every step through the
+ * dates. The pixels of the document being left are kept, so coming back
+ * to it, unchanged, puts them back instead of colouring the whole mask
+ * again.
  */
 
 import { useSegmentationStore } from '../../stores/segmentationStore';
@@ -19,6 +24,10 @@ let frame: number | null = null;
 let unsubscribeDoc: (() => void) | null = null;
 let unsubscribeStore: (() => void) | null = null;
 
+/** Drawn pixels of documents shown before, valid while nothing changed */
+interface Drawn { revision: number; maskType: string; classes: unknown; pixels: ImageData }
+let drawn = new WeakMap<MaskDocument, Drawn>();
+
 function draw() {
   frame = null;
   const rect = dirty;
@@ -30,8 +39,11 @@ function draw() {
   }
   const r = rect === 'all' ? { x: 0, y: 0, width: doc.width, height: doc.height } : rect;
   const ctx = canvas.getContext('2d');
-  if (ctx && r.width > 0 && r.height > 0) {
-    const { maskType, classes } = useSegmentationStore.getState();
+  const { maskType, classes } = useSegmentationStore.getState();
+  const kept = rect === 'all' ? drawn.get(doc) : undefined;
+  if (ctx && kept && kept.revision === doc.revision && kept.maskType === maskType && kept.classes === classes) {
+    ctx.putImageData(kept.pixels, 0, 0);
+  } else if (ctx && r.width > 0 && r.height > 0) {
     const data = ctx.createImageData(r.width, r.height);
     renderMaskRect(doc, maskType, classes, r, data.data);
     ctx.putImageData(data, r.x, r.y);
@@ -53,6 +65,14 @@ function invalidate(rect: DirtyRect | 'all') {
 }
 
 function bind(next: MaskDocument | null) {
+  // Keep what the canvas shows of the document being left
+  if (doc && next && canvas && dirty === null && canvas.width === doc.width && canvas.height === doc.height
+      && useSegmentationStore.getState().series) {
+    const ctx = canvas.getContext('2d');
+    const { maskType, classes } = useSegmentationStore.getState();
+    if (ctx) drawn.set(doc, { revision: doc.revision, maskType, classes, pixels: ctx.getImageData(0, 0, doc.width, doc.height) });
+  }
+  if (!next) drawn = new WeakMap();
   unsubscribeDoc?.();
   doc = next;
   unsubscribeDoc = doc ? doc.subscribe(invalidate) : null;

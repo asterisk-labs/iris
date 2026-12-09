@@ -51,3 +51,42 @@ export async function predictMask(imageId: string, pixels: number[], labels: num
     model: body.model,
   };
 }
+
+export interface SeriesPredictionResult extends Omit<PredictionResult, 'mask' | 'errors'> {
+  ids: string[];
+  masks: Record<string, Uint8Array>;
+  errors: Record<string, Uint8Array>;
+}
+
+/**
+ * One model trained on the pixels painted on every date of a location and
+ * used to predict each date (POST /images/<id>/predict-series).
+ */
+export async function predictSeries(
+  imageId: string,
+  painted: Record<string, { pixels: number[]; labels: number[] }>,
+): Promise<SeriesPredictionResult> {
+  const dates = Object.fromEntries(Object.entries(painted).map(
+    ([id, { pixels, labels }]) => [id, { user_pixels: pixels, user_labels: labels }]));
+  const response = await ensureOk(await fetch(
+    `${appUrls().main}api/v1/images/${encodeURIComponent(imageId)}/predict-series`, {
+      method: 'POST',
+      body: JSON.stringify({ dates }),
+      credentials: 'same-origin',
+    }));
+  const body = await response.json();
+  const decodeAll = (m: Record<string, string>) =>
+    Object.fromEntries(Object.entries(m).map(([id, b64]) => [id, decode(b64)]));
+  return {
+    ids: body.ids,
+    masks: decodeAll(body.masks),
+    errors: decodeAll(body.errors),
+    confusionMatrix: body.confusion_matrix,
+    perClassAccuracy: body.per_class_accuracy,
+    overallAccuracy: body.overall_accuracy,
+    worstClass: body.worst_class,
+    nTrain: body.n_train,
+    nTest: body.n_test,
+    model: body.model,
+  };
+}

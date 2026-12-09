@@ -36,6 +36,26 @@ def image(image_id, view):
     return array_to_png(image)
 
 @requires_auth
+def pixel_series(image_id):
+    """Band values at pixel ?x=&y= on every date of the image's location.
+
+    See Project.pixel_series for the answer. Works for a single image too,
+    which is then its own only date.
+    """
+    project = current_project()
+    if image_id not in project.image_ids:
+        return flask.make_response('Unknown image!', 404)
+    try:
+        x = int(flask.request.args['x'])
+        y = int(flask.request.args['y'])
+    except (KeyError, ValueError):
+        return flask.make_response('x and y must be integers', 400)
+    height, width = project.get_image_shape(image_id)
+    if not (0 <= x < width and 0 <= y < height):
+        return flask.make_response('Pixel outside the image', 400)
+    return flask.jsonify(project.pixel_series(image_id, x, y))
+
+@requires_auth
 def image_info(image_id):
     user_id = flask.session['user_id']
 

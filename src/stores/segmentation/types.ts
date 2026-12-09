@@ -31,6 +31,9 @@ export interface ImageInfo {
   mask_area?: [number, number, number, number];
   /** [lon, lat] of the image corners, clockwise from the top left; null without a CRS */
   corners?: Corners | null;
+  /** In a time series: the place, and the date of this image */
+  location?: string;
+  date?: string;
 }
 
 /** Where the maps of the views look, shared by all of them */
@@ -200,6 +203,38 @@ export interface UiSlice {
   closeResetMaskConfirm: () => void;
 }
 
+/**
+ * The dates of one location in a time series (images.timeseries). Every
+ * date keeps its own mask document and undo history; the mask slice's
+ * maskDocument and maskHistory are those of the date on screen.
+ */
+export interface TimeSlice {
+  /** Image ids of the location's dates in date order; null outside a time series */
+  series: string[] | null;
+  /** The date of each id, as in the id */
+  seriesDates: string[];
+  timeIndex: number;
+  seriesDocs: Record<string, MaskDocument>;
+  seriesHistories: Record<string, MaskHistory>;
+  /** Ids of the dates with unsaved changes */
+  dirtyDates: string[];
+  /** Dates a held brush stroke covers, from where it started to the date on screen */
+  sweep: { from: number; to: number } | null;
+  /** Increases whenever the mask of any date changes, for the timeline */
+  seriesRevision: number;
+  seriesInfoOpen: boolean;
+  /** Pixel shown in the series panel when pinned, instead of the one under the mouse */
+  pinnedPixel: [number, number] | null;
+  /** Show the date with this index; the masks of the others stay as they are. */
+  goToDate: (index: number) => void;
+  stepDate: (delta: number) => void;
+  markDateDirty: (imageId: string) => void;
+  bumpSeries: () => void;
+  setSweep: (sweep: { from: number; to: number } | null) => void;
+  toggleSeriesInfo: () => void;
+  setPinnedPixel: (pixel: [number, number] | null) => void;
+}
+
 /** Requests that change several slices at once. */
 export interface MaskIoActions {
   loadMaskForImage: (imageId: string) => Promise<void>;
@@ -207,10 +242,10 @@ export interface MaskIoActions {
   predictMask: () => Promise<void>;
 }
 
-type Slices = [ConfigSlice, MaskSlice, ToolSlice, FilterSlice, NavigationSlice, ViewSlice, UiSlice, MaskIoActions];
+type Slices = [ConfigSlice, MaskSlice, ToolSlice, FilterSlice, NavigationSlice, ViewSlice, UiSlice, TimeSlice, MaskIoActions];
 
 export type SegmentationState =
-  ConfigSlice & MaskSlice & ToolSlice & FilterSlice & NavigationSlice & ViewSlice & UiSlice & MaskIoActions;
+  ConfigSlice & MaskSlice & ToolSlice & FilterSlice & NavigationSlice & ViewSlice & UiSlice & TimeSlice & MaskIoActions;
 
 export type SliceCreator<T> = StateCreator<SegmentationState, [], [], T>;
 

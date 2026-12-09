@@ -103,6 +103,36 @@ never serves a stale image.
 "cache_mb": 4096
 ```
 
+### images : timeseries
+Optional, `false` by default. When `true`, every image id has the form
+`<location>@<date>`, for example `55.38N_38.65E@2020-06-14`, and the
+dates of one location are labelled together: the labelling page shows a
+timeline of the dates, Alt and the mouse wheel step through them, and a
+brush stroke held down while stepping paints every date it passed. Each
+date keeps its own mask, so saving, merging and export work per date as
+for any image.
+
+Paths may use `{location}` and `{date}` besides `{id}`. The first source
+must use `{id}`, since the ids are found from it. A source without `{id}`
+or `{date}` is shared by all dates of a location, such as an annual
+embedding:
+
+<i>Example:</i>
+```
+"images": {
+    "path": {
+        "S2": "images/s2/{id}.tif",
+        "AE": "images/ae/{location}.tif"
+    },
+    "timeseries": true
+}
+```
+
+The `next image` button goes to the next location. The AI's `Predict
+all dates` trains one model on the pixels painted on every date of the
+location, each with that date's bands (and the shared ones), and
+predicts every date on its own.
+
 ### images : thumbnails
 Optional thumbnail files for the images. Path must contain a placeholder `{id}`. If you cannot provide any thumbnail, just leave it out or set it to `false`.
 

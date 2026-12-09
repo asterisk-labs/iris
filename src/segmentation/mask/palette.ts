@@ -21,10 +21,19 @@ function classColours(classes: ClassConfig[], user: boolean): RGBA[] {
   return classes.map(c => (user && c.user_colour ? c.user_colour : c.colour));
 }
 
+const LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+
+/** One RGBA colour as the 32-bit word that writes its bytes in that order */
+const pack = (c: RGBA) => ((c[3] << 24) | (c[2] << 16) | (c[1] << 8) | c[0]) >>> 0;
+
 /**
  * Write the RGBA pixels of `rect` into `out` (length rect.width *
  * rect.height * 4, row-major), e.g. an ImageData's data.
  * Class ids without a colour are drawn transparent.
+ *
+ * Writes one 32-bit word per pixel from a table of the 256 possible
+ * values: a 1024 x 1024 mask took 49 ms a byte at a time and is redrawn
+ * on every step through the dates of a time series.
  */
 export function renderMaskRect(
   doc: MaskDocument,
@@ -36,6 +45,33 @@ export function renderMaskRect(
   const colours = maskType === 'errors' ? ERROR_COLOURS : classColours(classes, maskType === 'user');
   const source = maskType === 'errors' ? doc.errors : doc.final;
   const userOnly = maskType === 'user';
+  const w = doc.width;
+  const n = rect.width * rect.height;
+  if (!LITTLE_ENDIAN || out.byteOffset % 4 !== 0 || out.buffer.byteLength - out.byteOffset < 4 * n) {
+    renderBytes(doc, colours, source, userOnly, rect, out);
+    return;
+  }
+  const table = new Uint32Array(256).fill(pack(TRANSPARENT));
+  colours.forEach((c, i) => { if (i < 256 && c) table[i] = pack(c); });
+  const transparent = pack(TRANSPARENT);
+  const words = new Uint32Array(out.buffer, out.byteOffset, n);
+  const user = doc.user;
+  let o = 0;
+  for (let y = rect.y; y < rect.y + rect.height; y++) {
+    let i = y * w + rect.x;
+    const end = i + rect.width;
+    if (userOnly) {
+      for (; i < end; i++, o++) words[o] = user[i] ? table[source[i]] : transparent;
+    } else {
+      for (; i < end; i++, o++) words[o] = table[source[i]];
+    }
+  }
+}
+
+function renderBytes(
+  doc: MaskDocument, colours: RGBA[], source: Uint8Array, userOnly: boolean,
+  rect: DirtyRect, out: Uint8ClampedArray,
+): void {
   const w = doc.width;
   let o = 0;
   for (let y = rect.y; y < rect.y + rect.height; y++) {

@@ -84,6 +84,8 @@ def all_routes():
                '/segmentation/save_mask/<image_id>'),
         _route('POST', '/images/<image_id>/predict', segmentation.predict_mask,
                '/segmentation/predict_mask/<image_id>'),
+        _route('POST', '/images/<image_id>/predict-series', segmentation.predict_series),
+        _route('GET', '/images/<image_id>/series', main.pixel_series),
         _route('GET', '/images/<image_id>/action', main.get_action_info,
                '/get_action_info/<image_id>/segmentation'),
         _route('POST', '/actions/<action_id>', main.set_action_info,

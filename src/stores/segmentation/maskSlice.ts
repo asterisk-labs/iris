@@ -112,6 +112,12 @@ export const createMaskSlice: SliceCreator<MaskSlice> = (set, get) => {
     setMaskChanged: (maskChanged) => {
       set({ maskChanged });
       get().setShowDialogueBeforeNextImage(maskChanged);
+      // In a time series, the date on screen now has unsaved changes
+      const { series, currentImageId } = get();
+      if (series && maskChanged && currentImageId) {
+        get().markDateDirty(currentImageId);
+        get().bumpSeries();
+      }
     },
 
     setMaskType: (maskType) => set({ maskType }),

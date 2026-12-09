@@ -7,7 +7,7 @@ import json
 
 import flask
 
-from iris.project import current_project
+from iris.project import current_project, split_image_id
 from iris.segmentation.navigation import next_image_id, user_image_order
 from iris.user import requires_auth
 
@@ -104,6 +104,9 @@ def list_images():
             'shape': [height, width],
             'mask_area': project.get_mask_area(image_id),
             'corners': project.get_corners(image_id),
+            # In a time series, which place and date the image is
+            **(dict(zip(('location', 'date'), split_image_id(image_id), strict=True))
+               if project.timeseries else {}),
         })
 
     return flask.jsonify({

@@ -20,8 +20,16 @@ export const createNavigationSlice: SliceCreator<NavigationSlice> = (set, get) =
   },
 
   getPrevImageId: () => {
-    const { images, currentImageIndex } = get();
+    const { images, currentImageIndex, series } = get();
     if (currentImageIndex < 0 || images.length < 2) return null;
+    if (series) {
+      // A time series: the first date of the location before this one
+      const location = images[currentImageIndex].location;
+      const locations = images.map((i) => i.location).filter((l, k, all) => all.indexOf(l) === k);
+      if (locations.length < 2) return null;
+      const previous = locations[(locations.indexOf(location) - 1 + locations.length) % locations.length];
+      return images.find((i) => i.location === previous)?.image_id ?? null;
+    }
     return images[(currentImageIndex - 1 + images.length) % images.length].image_id;
   },
 
